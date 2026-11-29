@@ -1,8 +1,12 @@
 return function(S)
     local R,C=S.R,S.C
     local propPawn='/Game/Blueprints/Player/Pawns/B_PropPawnPhysics.B_PropPawnPhysics_C'
+    -- A prop no witch holds: not this player's own, and no witch's pawn its instigator - the game's replicated mark
+    -- (B_PropPawnPhysics sets its ControllingProp's Instigator to itself, SetUncontrolledByWitch clears it; the prop
+    -- itself asks GetInstigator). IsControlledByWitch is set by the prop's own call, not replicated. (TODO 322: it
+    -- read prop.Witch, which no prop has.)
     function S.freeProp(prop,own)
-        return prop~=own and not prop.IsControlledByWitch and not R.valid(prop.Witch)
+        return prop~=own and not prop.IsControlledByWitch and not R.valid(prop:GetInstigator())
     end
     -- A wanted kind's copies: the game's prop list (a TMap: never replicated, each machine builds
     -- its own when the round loads its props). A guest who rejoins a running round missed that, so
@@ -39,7 +43,7 @@ return function(S)
             if pot.Active and not pot.Filled and R.valid(class) then
                 for _,actor in ipairs(copies(gs,class)) do
                     if R.valid(actor) and S.freeProp(actor,own) then
-                        local d=S.distance(origin,actor:K2_GetActorLocation())
+                        local d=S.distance2(origin,actor:K2_GetActorLocation())
                         closest=math.min(closest,d)
                         if d<reach then near[#near+1]={prop=actor,d=math.sqrt(d)} end
                     end

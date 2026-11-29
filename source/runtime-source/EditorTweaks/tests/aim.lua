@@ -1,5 +1,7 @@
 -- The aim: switching, picking only when the camera moves, blinking by real time, hide and undo.
+local game=dofile('review-tests/reflection/game.lua')
 local dir='candidate/runtime-source/EditorTweaks/'
+local CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
 local frames,now={},0
 local R={log=function() end,valid=function(v) return v end,next_frame=function(fn) frames[#frames+1]=fn end}
 -- (the runtime's own: a callback's failure is told, not thrown; a valid object or nil)
@@ -8,17 +10,19 @@ R.valid=R.valid or function(v) if v~=nil and (type(v)~='table' or v.IsValid==nil
 local function frame() local fns=frames;frames={};for _,fn in ipairs(fns) do fn() end end
 StaticFindObject=function(path)
     assert(path=='/Script/Engine.Default__GameplayStatics')
-    return {GetRealTimeSeconds=function() return now end}
+    return game.stub('/Script/Engine.GameplayStatics',{GetRealTimeSeconds=function() return now end})
 end
 local camera={at={X=0,Y=0,Z=0},rot={Pitch=0,Yaw=0}}
 camera.GetCameraLocation=function() return camera.at end
 camera.GetCameraRotation=function() return camera.rot end
-local pc={PlayerCameraManager=camera}
+game.stub('/Script/Engine.PlayerCameraManager',camera)
+local pc=game.stub(CREATIVE_PC,{PlayerCameraManager=camera})
 local s={data={hidden={}}}
 local actors={}
 local function actor(name)
     local a={name=name,bHidden=false,shown={}}
     function a:SetActorHiddenInGame(v) self.bHidden=v;self.shown[#self.shown+1]=v end
+    game.stub('/Script/Engine.Actor',a)
     actors['/L.'..name]=a
     return {kind='actor',path='/L.'..name}
 end
@@ -32,7 +36,7 @@ local api={ensure_edit=function() return s,pc end,lookup=function(path) return a
 local Objects={label=function(row) return row.path:match('%.(.+)$') end}
 -- (the aim's ticks run in WorldKit's loop for the editors, the real one)
 R.on=function() end;R.post=function() end;R.log=function(owner,f,...) if owner=='WorldKit' then error(string.format(f,...)) end end
-local WK={};dofile('candidate/runtime-source/WorldKit/objects.lua')(R,{CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'},WK,dofile('candidate/runtime-source/WorldKit/math.lua'))
+local WK={};dofile('candidate/runtime-source/WorldKit/objects.lua')(R,{CREATIVE_PC=CREATIVE_PC},WK,dofile('candidate/runtime-source/WorldKit/math.lua'))
 R.packages={WorldKit=WK}
 local A=dofile(dir..'aim.lua')(R,Objects,api,pick)
 local switched,shown=0,{}

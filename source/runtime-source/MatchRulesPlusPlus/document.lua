@@ -1,16 +1,22 @@
 -- Rule documents: a game mode, its native rules, and extra rules per mod.
 --   {format='MatchRulesPlusPlus', version=2, mode=<GameMode class path>,
 --    native={match={{id=,values={}}}, skills=…, mods=…, powerups=…},
---    extras={<package id>={…}, …}}   (every mod's rules section: Core's rules, this mod's too)
--- Documents from files, codes and other players are reduced to this shape once, by clean().
+--    extras={<package id>={…}, …}}   (every mod's rules section: RulesKit's, this mod's too)
+--   A group's id: the game's own its type number; an ability a mod registered its class path (its type is only
+--   this machine's: the order the mods register in).
+-- Documents from files, codes, other players and Core's kept rules are reduced to this shape once, by clean().
 return function(R,schema,crc32)
     local D={}
     local FORMAT='MatchRulesPlusPlus'
-    local index={}
-    -- A group of the game's rules (also an ability a mod registered: a skill type of its own).
+    local index,types={},{}
+    -- A group of the game's rules (also an ability a mod registered: a skill type of its own). type: the number
+    -- the game knows it by here (the game's own groups: their id).
     function D.add_group(group)
+        group.type=group.type or group.id
         index[group.category]=index[group.category] or {}
-        index[group.category][group.id]=group
+        types[group.category]=types[group.category] or {}
+        assert(not index[group.category][group.id] and not types[group.category][group.type],'a rule group twice: '..tostring(group.id))
+        index[group.category][group.id],types[group.category][group.type]=group,group
         group.byName,group.byNativeName={},{}
         for _,row in ipairs(group.rows) do
             group.byName[row.name],group.byNativeName[row.name:lower()]=row,row
@@ -18,6 +24,8 @@ return function(R,schema,crc32)
     end
     for _,group in ipairs(schema.groups) do D.add_group(group) end
     D.index=index
+    -- The group the game's rules of a type number are, here (the game's records and pages name groups so).
+    function D.byType(category,kind) return types[category] and types[category][kind] end
 
     function D.clone(value)
         if type(value)~='table' then return value end
@@ -68,17 +76,35 @@ return function(R,schema,crc32)
             assert(count==#rows,'Incomplete rule list')
             out.native[category]={}
             for _,entry in ipairs(rows) do
-                local group=index[category][entry.id]
-                assert(group and not seen[entry.id],'Unknown or repeated rule group')
+                assert(type(entry)=='table','Invalid rule group')
+                local id=type(entry.id)=='number' and math.tointeger(entry.id) or type(entry.id)=='string' and #entry.id<512 and entry.id
+                assert(id,'Invalid rule group')
+                assert(not seen[id],'Repeated rule group')
                 assert(type(entry.values)=='table','Missing rule values')
-                seen[entry.id]=true
-                local row={id=entry.id,values={}}
-                for name,value in pairs(entry.values) do
-                    row.values[name]=D.checked(value,assert(group.byName[name],'Unknown rule property'))
+                seen[id]=true
+                -- Rules of a group or a row this game does not have (an ability whose mod is not here, a rule its
+                -- mod no longer has): left out, the same for every source - kept, a code, a file, another player's
+                -- (review 11-22 B7: kept rules had two filters of their own; live VM2 11-21/11-22 such rules stopped
+                -- the mod).
+                local group=index[category][id]
+                if not group then
+                    R.log('MatchRulesPlusPlus','Rules of %s %s left out: no mod here has it',category,tostring(id))
+                else
+                    local row={id=id,values={}}
+                    for name,value in pairs(entry.values) do
+                        assert(type(name)=='string','Invalid rule property')
+                        local spec=group.byName[name]
+                        if spec then row.values[name]=D.checked(value,spec)
+                        else R.log('MatchRulesPlusPlus','Rule %s of %s %s left out: it has no such rule here',name,category,tostring(id)) end
+                    end
+                    out.native[category][#out.native[category]+1]=row
                 end
-                out.native[category][#out.native[category]+1]=row
             end
-            table.sort(out.native[category],function(a,b) return a.id<b.id end)
+            -- (the game's groups by number, then the mods' by class path)
+            table.sort(out.native[category],function(a,b)
+                if type(a.id)~=type(b.id) then return type(a.id)=='number' end
+                return a.id<b.id
+            end)
         end
         for id,section in pairs(p.extras) do
             assert(type(id)=='string' and #id<=64,'Invalid extra rules')
@@ -127,7 +153,7 @@ return function(R,schema,crc32)
                 if mine[spec.key]~=theirs[spec.key] then
                     local kind,number=tostring(spec.page):match('^(%a+):(%d+)$')
                     local where=PAGES[spec.page] or kind and {kind=='skill' and 'skills' or 'powerups',tonumber(number)}
-                    local group=where and D.index[where[1]] and D.index[where[1]][where[2]]
+                    local group=where and D.byType(where[1],where[2])
                     local s=group and section(group.category..':'..group.id,title(group)) or section('mod:'..id,name(id))
                     s.rows[#s.rows+1]={label=spec.label,from=show(mine[spec.key]),to=show(theirs[spec.key])}
                 end
@@ -164,7 +190,7 @@ return function(R,schema,crc32)
         local def=schema.collections[category]
         local rows={}
         for _,record in ipairs(values(rules[def.field])) do
-            local group=index[category][record[def.type]]
+            local group=D.byType(category,record[def.type])
             -- (a skill type of a mod not installed here stays out)
             if group then
                 local entry={id=group.id,values={}}
@@ -186,22 +212,17 @@ return function(R,schema,crc32)
         rules:ResetAll()
         return rules
     end
-    -- Build a native B_GameRules object holding the document's native rules.
+    -- Build a native B_GameRules object holding the document's native rules (a clean document: clean() is the one
+    -- place rules this game does not have are left out).
     function D.materialize(doc,outer)
         local buffer=D.nativeRules(outer)
         for category,def in pairs(schema.collections) do
             local array=buffer[def.field]
-            -- (rules kept of an ability no mod here registers any more - its mod removed - are not this game's:
-            -- left out; live VM2 11-21, Nitro Hook's rules kept, ExampleMod taken away, choosing a mode stopped the mod)
-            local rows={}
-            for _,row in ipairs(doc.native[category]) do
-                if index[category][row.id] then rows[#rows+1]=row
-                else R.log('MatchRulesPlusPlus','Kept rules of %s %s left out: no mod here has it',category,tostring(row.id)) end
-            end
-            for i,row in ipairs(rows) do
+            for i,row in ipairs(doc.native[category]) do
                 array[i]=nil
                 local record=array[i]
-                record[def.type]=row.id
+                local group=index[category][row.id]
+                record[def.type]=group.type
                 local params,keys=record[def.params],{}
                 for name in pairs(row.values) do keys[#keys+1]=name end
                 table.sort(keys)
@@ -210,7 +231,7 @@ return function(R,schema,crc32)
                     local param=params[j]
                     param.Name=FName(name)
                     param.FloatValue,param.IntValue,param.BoolValue=0,0,false
-                    param[kindField(index[category][row.id].byName[name].kind)]=row.values[name]
+                    param[kindField(group.byName[name].kind)]=row.values[name]
                 end
             end
         end

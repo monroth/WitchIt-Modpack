@@ -1,24 +1,26 @@
 -- Teleporters by markers (World edits): the converted bundled map's records read as a pair; the
 -- kinds keep the prefab codes 3 and 4; a new marker takes the first free number; the host makes a
 -- zone per complete pair when a match's layout loads (and one back for two-way).
+local game=dofile('review-tests/reflection/game.lua')
 local json=dofile('candidate/runtime-source/WitchItRuntime/Scripts/json.lua')
 local hooks,events={},{}
 local spec,kinds,rows={},{},{}
 local MM={colour=dofile('candidate/runtime-source/MapMarkers/colour.lua'),record=function(s) spec=s end,kind=function(d) kinds[d.name]=d end,
     markers=function() return rows end,look=function() end,editing=function() return false end}
 local session={role='host',mode='monroth.fap'}
-local C={owns=function(s) return (s or session).role~='client' end,guest=function(s) return (s or session).role=='client' end,state=function() end,session=function() return session end,map={module=function() end}}
+local C={owns=function(s) return (s or session).role~='client' end,guest=function(s) return (s or session).role=='client' end,state=function() end,session=function() return session end}
 C.scoped=function(applies) return {
     on=function(e,f) events[e]=function(...) if applies(session) then f(...) end end end,
     post=function(p,f) hooks[p]=f end,playtest=function() end} end
 local zones,pairs_={},0
-local R={log=function() end,json=json,native={load_asset=function() end,teleporter_exit=function() end,teleporter_pair=function() pairs_=pairs_+1 end},
+local R={log=function() end,json=json,asset = function() end, native={teleporter_exit=function() end,teleporter_pair=function() pairs_=pairs_+1 end},
     pre=function() end,on=function() end,valid=function(v) return v end}
+R.packages={MapKit={module=function() end}}
 R.native.spawn=function(_,_,at,init)
-    local z={TargetLocation={SetAbsolute=function() end,SetIsReplicated=function() end},
-        Zone={SetBoxExtent=function() end,SetGenerateOverlapEvents=function() end},
-        SetActorEnableCollision=function() end,ForceNetUpdate=function() end,K2_DestroyActor=function() end,at=at}
-    init({SetReplicates=function() end,SetReplicateMovement=function() end,SetActorEnableCollision=function() end})
+    local z=game.stub('/Game/Blueprints/StaticProps/B_TeleporterZone.B_TeleporterZone_C',{TargetLocation=game.stub('/Script/Engine.SceneComponent',{SetAbsolute=function() end,SetIsReplicated=function() end}),
+        Zone=game.stub('/Script/Engine.BoxComponent',{SetBoxExtent=function() end,SetGenerateOverlapEvents=function() end}),
+        SetActorEnableCollision=function() end,ForceNetUpdate=function() end,K2_DestroyActor=function() end,at=at})
+    init(game.stub('/Script/Engine.Actor',{SetReplicates=function() end,SetReplicateMovement=function() end,SetActorEnableCollision=function() end}))
     zones[#zones+1]=z;return z
 end
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,C)
@@ -32,7 +34,7 @@ p=m.parse(unpack(open('candidate/runtime-source/FillAPotPlus/bundled-maps/Librar
 for row in p['sections']['blocks']:
     r=m.split(row['bytes'])[1].get('monroth.teleport')
     if r: print(r[1].decode())"]])
-local actor=function(yaw) return {K2_GetActorRotation=function() return {Yaw=yaw} end} end
+local actor=function(yaw) return game.stub('/Script/Engine.Actor',{K2_GetActorRotation=function() return {Yaw=yaw} end}) end
 for line in pipe:read('*a'):gmatch('[^\n]+') do
     local info=assert(spec.decode(line))
     rows[#rows+1]={actor=actor(90),info=info,position={X=#rows,Y=0,Z=0}}

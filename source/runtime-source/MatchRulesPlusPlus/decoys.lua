@@ -26,7 +26,7 @@ return function(M)
     for _,spec in ipairs(M.schema.extras) do if spec.key=='deadDecoyCooldown' then COOLDOWN=spec.initial end end
     assert(COOLDOWN,'the schema has no deadDecoyCooldown rule')
     local function log(...) R.log('Match Rules ++',...) end
-    local function asset(path) return R.native.load_asset(path) end
+    local function asset(path) return R.asset(path) end
     local function ghostOf(pc)
         local pawn=R.valid(pc) and R.valid(pc:K2_GetPawn())
         if not pawn then return nil end
@@ -77,9 +77,10 @@ return function(M)
         if rest>0 then ticking=true;R.after(250,count) end
     end
     local function cool() if not ticking then count() end end
+    local function cooled(skill) return (tonumber(skill.currentCooldown) or 0)<=0 end
     local function hideIcons()
         if not icons then return end
-        local mine={};for _,skill in ipairs(icons) do if R.valid(skill) then mine[skill:GetAddress()]=true end end
+        local mine={};for _,skill in ipairs(icons) do if R.valid(skill) then mine[skill:GetAddress()]=true;C.abilities.shown(skill,nil) end end
         for _,slot in ipairs({slots()}) do
             local skill=R.valid(slot.Skill)
             if skill and mine[skill:GetAddress()] then slot.Skill=nil end
@@ -94,6 +95,8 @@ return function(M)
         local class=asset(SKILL)
         icons={StaticConstructObject(class,ghost),StaticConstructObject(class,ghost)}
         movement.Skill,utility.Skill=icons[1],icons[2]
+        -- (a slot draws its skill in colour when it can be used: these, once cooled - Core's answer for them)
+        for _,skill in ipairs(icons) do C.abilities.shown(skill,cooled) end
         -- (live 11-20 the slots were found and given the skills, yet nothing showed: the HUD hides the skill
         -- bar of a dead player - every widget from the slot up to the HUD is shown, and what was hidden is told)
         local hidden={}
@@ -113,13 +116,6 @@ return function(M)
         if not (R.valid(pc) and pc:IsLocalController()) then return end
         hideIcons()
         if M.extras().deadDecoys and ghostOf(pc) then showIcons(ghostOf(pc)) end
-    end)
-    -- (a slot's skill can be thrown when it has cooled: the game asks CanActivate to draw it in colour)
-    hooks.post('/Game/Blueprints/Skills/B_BaseSkill.B_BaseSkill_C:CanActivate',function(skill)
-        if not icons then return end
-        for _,mine in ipairs(icons) do
-            if R.valid(mine) and mine:GetAddress()==skill:GetAddress() then return (tonumber(mine.currentCooldown) or 0)<=0 end
-        end
     end)
     local heldKey   -- the key the throw was pressed with: it is let go when that key is up
     local function release()

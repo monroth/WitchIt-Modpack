@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')..'../'
 local hooks,events,keys,pre={},{},{},{}
 local R={native={},packages={}}
@@ -8,18 +9,21 @@ function R.on(event,fn)
 end
 function R.key(id,_,fn) keys[id]=fn end
 function R.valid(value) return type(value)=='table' end
+local function player(t) return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',t) end
 local rules={uncapped=true,startReady=true,lives=10,respawn=0,totems=1,revive=3}
-local witch={Team=0,ObjectiveTeam=1,IsWitchTeam=true,IsReady=true,IsReadyObjectiveTeamSelection=true,ObjectiveMatchPlayerState={}}
-local spectator={Team=2,ObjectiveTeam=0,IsReady=false,IsReadyObjectiveTeamSelection=false}
+local witch=player{Team=0,ObjectiveTeam=1,IsWitchTeam=true,IsReady=true,IsReadyObjectiveTeamSelection=true,ObjectiveMatchPlayerState=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',{})}
+local spectator=player{Team=2,ObjectiveTeam=0,IsReady=false,IsReadyObjectiveTeamSelection=false}
 local players={witch,spectator}
 local gm={TimerIsCounting=true}
 function gm:TimerStop() self.TimerIsCounting=false end
 function gm:SendGameMessageMulticast() self.notices=(self.notices or 0)+1 end
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameMode.B_ObjectiveGameMode_C',gm)
 local gs={State=2}
 function gs:OnRep_MaxLives() end
 function gs:SendGameMessageMulticast()gm.notices=(gm.notices or 0)+1 end
-local mm={CurrentRound=1}
-local session={role='host',gm=gm,gs=gs,mode='monroth.fap',gi={IsCurrentlyInMatch=true,UsedMatchOptions={RequiredPlayersPerTeam=0}}}
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',gs)
+local mm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',{CurrentRound=1})
+local session={role='host',gm=gm,gs=gs,mode='monroth.fap',gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{IsCurrentlyInMatch=true,UsedMatchOptions=game.stub('/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C',{RequiredPlayersPerTeam=0})})}
 local S={INFINITE_LIVES=99,HEARTS=5,R=R,CRITERIA={{key='wins',reason=1},{key='pots',reason=7},{key='lives',reason=4},{key='kills',reason=6},{key='time',reason=2},{key='props',reason=5}},C={state=function() end,dead=function(ps) return ps~=nil and ps.IsDead and true or false end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function() return session end},O='O/',CORE='Core/',U={menu_entry=function()end}}
 function S.path(folder,name,method) return folder..name..(method and ':'..method or '') end
 dofile(dir..'tests/lib/scope.lua')(S)
@@ -37,6 +41,7 @@ function timer:K2_TimerExists() return self.exists end
 function timer:K2_ClearTimer() self.cleared=true end
 function timer:K2_SetTimerForNextTick() assert(self.cleared);self.nexttick=true end
 function timer:K2_SetTimer(_,_,delay) self.delay=delay end
+game.stub('/Script/Engine.KismetSystemLibrary',timer)
 function StaticFindObject() return timer end
 dofile(dir..'gameplay.lua')(S)
 local result={}
@@ -45,6 +50,9 @@ hooks['O/B_ObjectiveGameMode:EnsureInitialize'](gm)
 assert(mm.RequiredPlayersPerTeam==1000000 and gs.RequiredPlayersPerTeam==0 and gs.MaxLives==5)
 hooks['O/B_ObjectiveGameMode:IsPlayerTeamSelectionBalanced'](gm,nil,result)
 assert(result.value==true,'No required players permits an empty team')
+do local all=players;players={spectator}
+hooks['O/B_ObjectiveGameMode:IsPlayerTeamSelectionBalanced'](gm,nil,result)
+assert(result.value==false,'Only spectators: no match (live 11-21, an empty match started)');players=all end
 hooks['O/B_ObjectiveGameMode:AreAllPlayersReadyWithTeamSelection'](gm,result)
 assert(result.value==false,'Unready spectators block team selection')
 hooks['Core/B_GameMode:CheckIfAllPlayersAreReady'](gm,result)
@@ -63,9 +71,10 @@ rules.startReady=false
 -- Native spectators still count. Only a quarantined newcomer is exempt.
 function witch:GetPlayerId() return 0 end
 function spectator:GetPlayerId() return 7 end
+player(witch);player(spectator)   -- (their GetPlayerId, defined after the stubs)
 local teamReady=hooks['O/B_ObjectiveGameMode:AreAllPlayersReadyWithTeamSelection']
 local loaded=hooks['Core/B_GameMode:CheckIfAllPlayersAreReady']
-waiter={Team=2,ObjectiveTeam=0,WantsToSpectate=true,IsReady=false,IsReadyObjectiveTeamSelection=false}
+waiter=player{Team=2,ObjectiveTeam=0,WantsToSpectate=true,IsReady=false,IsReadyObjectiveTeamSelection=false}
 players={witch,waiter}
 for _,startReady in ipairs({false,true}) do
     rules.startReady=startReady
@@ -90,6 +99,30 @@ for _,startReady in ipairs({false,true}) do
     assert(result.value==startReady,'Native team readiness includes pending disconnects outside Ready mode')
     loaded(gm,result);assert(result.value==true,'Native load readiness skips pending disconnects')
     spectator.IsPendingDisconnect=false;spectator.IsReady=true;spectator.IsReadyObjectiveTeamSelection=true
+    players={witch,waiter}
+end
+-- The waiting text is the start's own verdict, the Ready included (review 11-22: the text counted Ready its own
+-- way - a leaving player not Ready held the start while the text said "Starting match"; player id 0 the other way).
+do
+    local function agree(what,hook)
+        result.value=nil;hook(gm,result)
+        local text=S.startText()
+        assert((text=='Starting match')==(result.value==true),what..': the text "'..tostring(text)..'", the start '..tostring(result.value))
+        return text
+    end
+    rules.uncapped,rules.startReady=true,false
+    local hunter=player{Team=1,ObjectiveTeam=2,IsReady=true,IsReadyObjectiveTeamSelection=true,GetPlayerId=function() return 3 end}
+    local leaving=player{Team=1,ObjectiveTeam=2,IsPendingDisconnect=true,IsReady=false,IsReadyObjectiveTeamSelection=false,GetPlayerId=function() return 4 end}
+    players={witch,hunter,leaving}
+    mm.CurrentRound,gs.State=0,0
+    assert(agree('team screen, a leaving player not Ready',teamReady)=='Waiting for ready players')
+    leaving.IsReadyObjectiveTeamSelection=true
+    assert(agree('team screen, all Ready',teamReady)=='Starting match')
+    mm.CurrentRound=1;witch.IsReady=false
+    assert(agree('a round, player id 0 not Ready',loaded)=='Starting match')
+    rules.startReady=true
+    assert(agree('a round with Start when ready, player id 0 not Ready',loaded)=='Waiting for ready players')
+    witch.IsReady=true;gs.State=2
     players={witch,waiter}
 end
 session.role='client';result.value='native';teamReady(gm,result);loaded(gm,result)
@@ -128,12 +161,13 @@ function S.ranked(rules) return S.order(rules.order) end
 S.match={rounds={}};rules.order='wins,pots,lives,kills,time,props';rules.lives='infinite'
 mm.TeamAStartsAsWitch=true;mm.SurrenderedTeam=0
 function witch:GetAddress() return 1 end
-local hunter={Team=1,ObjectiveTeam=2,IsReady=true,ObjectiveMatchPlayerState={}}
+local hunter=player{Team=1,ObjectiveTeam=2,IsReady=true,ObjectiveMatchPlayerState=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',{})}
 players[2]=hunter
-local victimController={PlayerState=witch}
-local victimPawn={GetController=function() return victimController end}
-local handler={GetOwner=function() return victimPawn end}
-local killer={PlayerState=hunter}
+local PC='/Game/Blueprints/Player/B_PlayerController.B_PlayerController_C'
+local victimController=game.stub(PC,{PlayerState=witch})
+local victimPawn=game.stub('/Game/Blueprints/Player/Pawns/B_Hunter.B_Hunter_C',{GetController=function() return victimController end})
+local handler=game.stub('/Game/Blueprints/Player/Components/B_DamageHandler.B_DamageHandler_C',{GetOwner=function() return victimPawn end})
+local killer=game.stub(PC,{PlayerState=hunter})
 local damage='/Game/Blueprints/Player/Components/B_DamageHandler.B_DamageHandler_C:'
 dofile(dir..'results.lua')(S)
 for _,fn in ipairs(events.round_start)do fn(gs)end
@@ -143,7 +177,7 @@ pre['/Game/Blueprints/Player/B_PlayerController.B_PlayerController_C:ServerHandl
 pre[damage..'RemoveTeamAndSetDead'](handler)
 hooks[damage..'Kill'](handler)
 assert(S.match.rounds[1].kills==1)
-local pot={Stacks=1,MaxStacks=2,GetAddress=function() return 3 end}
+local pot=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveCauldron.B_ObjectiveCauldron_C',{Stacks=1,MaxStacks=2,GetAddress=function() return 3 end})
 S.countStacks(pot);pot.Stacks=2;S.countStacks(pot);S.countStacks(pot)
 assert(S.match.rounds[1].props==2 and S.match.rounds[1].pots==1)
 hooks['O/B_ObjectiveMatchManager:AddRoundState'](mm,{Playtime=30,WitchLivesLeft=99,WinnerTeam=0})

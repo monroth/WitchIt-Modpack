@@ -3,7 +3,7 @@
 local asked='none'
 local sessions
 local S={R={},C={state=function() end,abilities={allow=function(owner,lists) assert(owner=='FillAPotPlus');asked=lists end},
- on_session=function(fn) sessions=fn end,rules={on_change=function() end}},editing=function()return false end,onMatch={session=function() end}}
+ on_session=function(fn) sessions=fn end},RK={on_change=function() end},editing=function()return false end,onMatch={session=function() end}}
 local active=true
 S.active=function()return active end
 local rules={extras=false}

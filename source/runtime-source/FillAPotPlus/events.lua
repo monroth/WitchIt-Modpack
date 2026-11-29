@@ -32,6 +32,9 @@ return function(S)
         [objectiveState]={'OnRep_MaxLives','OnGameStartedMulti','OnMatchStartedMulti','OnCauldronFilledMulti','LoadPropsAndCauldrons'},
         [cauldron]={'OnRep_Stacks'},
         [objectivePlayer]={'InitializeFromMatchPlayerState','SetTeamByRoundAndObjectiveTeam','OnRep_IsReadyObjectiveTeamSelection','OnRep_IsDead'},
+        -- (where the team screen puts a player in a team - live VM2 11-22: the host chose Witches and the waiting
+        -- text still asked to choose a team)
+        [S.path(S.O,'B_ObjectivePlayerController')]={'SetObjectiveTeam'},
         [S.path(S.CORE,'B_GameState')]={'OnPlayerJoinedMulti','OnPlayerLeftMulti','OnPlayerChangedTeamMulti'},
         [S.path(S.O,'B_ObjectiveGameMode')]={'StartNewGameOverride'},
         [S.path(S.O,'B_ObjectiveMatchManager')]={'TearDown'},
@@ -40,5 +43,5 @@ return function(S)
     end
     S.onMatch.on('round_start',S.refreshHUD)
     S.onMatch.session(S.refreshHUD)
-    C.rules.on_change(function(pkg) if pkg=='FillAPotPlus' then S.refreshHUD() end end)
+    S.RK.on_change(function(pkg) if pkg=='FillAPotPlus' then S.refreshHUD() end end)
 end

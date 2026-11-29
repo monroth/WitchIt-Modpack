@@ -24,7 +24,7 @@ return function(R,C,U)
         local message=FText(paused and 'Round timer paused' or 'Round timer resumed')
         s.gs:SendGameMessageMulticast(message,message,10)
     end
-    R.key('pause.timer','F8',pause,{label='Pause timer',tip='Pause or resume the round timer',context='A match you host'})
+    R.key('pause.timer','F8',pause,{label='Pause timer',tip='Pause or resume the round timer',places={'host'}})
     U.menu_entry('/Game/UserInterface/WB_IngameMenu.WB_IngameMenu_C','Settings','Pause timer',pause,nil,
         function() return hosting(C.session()) end,function() return paused and 'Resume timer' or 'Pause timer' end)
     -- While paused, what the game asks of its timer is what it gets on resume (audit 11-20: the value

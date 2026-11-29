@@ -2,15 +2,15 @@
 -- rules themselves are on the game's own pages: placed.lua). A guest sees the match's rules (as they are) or their own rules (which
 -- they edit, keep between launches, and may offer to the host); the host sees the offers.
 return function(M)
-    local R,C,U,D=M.R,M.C,M.U,M.doc
+    local R,C,U,D,RK=M.R,M.C,M.U,M.doc,M.RK
     local settings=M.settings
-    -- settings.guestRules: a guest's own rules of the game (their mods' rules are Core's rules in
+    -- settings.guestRules: a guest's own rules of the game (their mods' rules are RulesKit's in
     -- "My rules"). They reach the match only when the host accepts them.
     M.view=M.view or 'match'
     local function guest() return C.guest() end
     local function setView(which)
         M.view=which
-        C.rules.mine(guest() and which=='mine')
+        RK.mine(guest() and which=='mine')
     end
     setView(M.view)
     -- The rules shown, every mod's included: a guest's view, or the host's own.
@@ -19,7 +19,7 @@ return function(M)
         if guest() then doc=D.clone(M.view=='mine' and settings.guestRules or M.capture())
         else doc=D.clean(M.capture(true)) end
         doc=doc or D.clean(M.capture())
-        doc.extras=C.saved_rules.collect()
+        doc.extras=RK.sections()
         return doc
     end
     -- A guest's own rules of the game, made on their first change.
@@ -28,7 +28,7 @@ return function(M)
         return settings.guestRules
     end
     -- A guest changes the mods' rule tabs only while looking at rules of their own.
-    local tab=U.rules_tab(M.TABS,function(parent,scroll)
+    local tab=RK.tab(function(parent,scroll)
         local _,status=U.text(parent,{text=''})
         local refresh
         local controls={}
@@ -48,23 +48,23 @@ return function(M)
             R.log(M.PKG,'Importing rules from a code (%s)',guest() and 'into my rules' or 'for the next match')
             if guest() then
                 settings.guestRules=doc;M.persist();setView('mine')
-                C.saved_rules.load(doc.extras)
+                RK.load_sections(doc.extras,'a rules code, into my rules')
                 status('Rules imported into your rules.')
             elseif M.stage(doc) then
-                C.saved_rules.load(doc.extras)
+                RK.load_sections(doc.extras,'a rules code, for the next match')
                 status('Rules selected for the next match.')
             end
             refresh()
         end})
         local copy=U.button(parent,{label='Copy the match rules to my rules',on_click=function()
             setView('match')
-            local match=C.saved_rules.collect()
+            local match=RK.sections()
             settings.guestRules=D.clean(M.capture());M.persist();setView('mine')
-            C.saved_rules.load(match)
+            RK.load_sections(match,'the match rules copied to my rules')
             status('Your rules are now the match rules.');refresh()
         end})
         local offer=U.button(parent,{label='Offer my rules to the host',on_click=function()
-            local doc=D.clone(M.guestEdited());doc.extras=C.saved_rules.collect()
+            local doc=D.clone(M.guestEdited());doc.extras=RK.sections()
             R.log(M.PKG,'Offering my rules to the host')
             M.offer(doc);status('Your rules were offered to the host.')
         end})
@@ -73,7 +73,7 @@ return function(M)
         local offers=U.section(parent,{})
         U.navigate(controls,scroll)
         local function showOffers()
-            offers:ClearChildren()
+            U.clear(offers)
             if guest() then return end
             for i,o in ipairs(M.offers) do
                 U.text(offers,{text=o.name..' offers rules'})
@@ -85,7 +85,7 @@ return function(M)
                 U.button(row,{label='Reject',on_click=function() table.remove(M.offers,i);refresh() end})
                 -- What the offer changes, by page, in the tab (it scrolls with it): offered value, now.
                 if o.open then
-                    local sections=D.diff(rules(),o.doc,M.label,R.mod_name,C.rules.specs)
+                    local sections=D.diff(rules(),o.doc,M.label,R.mod_name,RK.specs)
                     if #sections==0 then U.text(offers,{text='The same as yours.'}) end
                     for _,section in ipairs(sections) do
                         U.text(offers,{text=section.title,heading=true})
@@ -106,12 +106,12 @@ return function(M)
     end,{guest=true})
     -- Custom Match and the host's in-game menu have a native Match Rules + button (AdvancedOptions),
     -- which opens this tab's screen. Only Creative's menu needs a row.
-    local function open(origin) U.open_rules(origin,tab) end
+    local function open(origin) RK.open(origin,tab) end
     U.menu_entry('/Game/UserInterface/CreativeMode/WB_CreativeIngameMenu.WB_CreativeIngameMenu_C','Settings','Match Rules +',open,'LayoutEditor')
     -- The game shows its button to the host of a Tweakable match only; a guest of such a match
     -- reaches the rules from its own row. The flag lives on the server, so the host publishes it.
     U.menu_entry('/Game/UserInterface/WB_IngameMenu.WB_IngameMenu_C','Settings','Match Rules +',open,nil,
         function() return guest() and M.hostView~=nil and M.hostView.live end)
-    R.key('mrpp.rules','F7',function() U.open_rules(nil,tab) end,
-        {label='Rules tab',tip='Open the rules tab',context='Custom Match, lobby, Creative'})
+    R.key('mrpp.rules','F7',function() RK.open(nil,tab) end,
+        {label='Rules tab',tip='Open the rules tab',places={'menu','match','creative'}})
 end

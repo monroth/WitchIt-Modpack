@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local hooks,events,timers,receive,preHooks={},{},{},nil,{}
 FText=function(v)return v end
 local R={log=function() end,native={}}
@@ -9,15 +10,18 @@ function R.after(ms,fn)
  local t={ms=ms,fn=fn};timers[#timers+1]=t
  return function()t.cancelled=true end
 end
+local LINE='/Game/UserInterface/MatchResult/ObjectivemodeResult/WB_ObjectiveResultLine.WB_ObjectiveResultLine_C'
 local parent={children={},Slot={LayoutData={Alignment={Y=.5}},bAutoSize=true}}
 function parent:AddChild(row)self.children[#self.children+1]=row end
 function parent:GetAllChildren()return self.children end
+game.stub('/Script/UMG.PanelWidget',parent)
 function parent.Slot:GetOffsets()return {Left=0,Top=0,Right=800,Bottom=240}end
 function parent.Slot:SetOffsets(value)self.offsets=value end
 function parent.Slot:SetAutoSize(value)self.bAutoSize=value end
+game.stub('/Script/UMG.CanvasPanelSlot',parent.Slot)
 local function line()
- local row={visibility=0,TeamAText={ColorAndOpacity={}},TeamBText={ColorAndOpacity={}},FadeIn={}}
- for _,text in ipairs({row.TeamAText,row.TeamBText})do function text:SetColorAndOpacity(value)self.colour=value end end
+ local row={visibility=0,TeamAText={ColorAndOpacity={}},TeamBText={ColorAndOpacity={}}}
+ for _,text in ipairs({row.TeamAText,row.TeamBText})do function text:SetColorAndOpacity(value)self.colour=value end;game.stub('/Script/UMG.TextBlock',text) end
  function row:GetParent()return parent end
  function row:GetClass()return 'native-line' end
  function row:GetVisibility()return self.visibility end
@@ -25,15 +29,19 @@ local function line()
  function row:SetRenderOpacity(v)self.opacity=v end
  function row:RemoveFromParent()self.removed=true;for i,child in ipairs(parent.children)do if child==self then table.remove(parent.children,i);break end end end
  function row:PlayAnimation()self.animated=true end
+ row.FadeIn={}
+ game.stub(LINE,row)
  return row
 end
 local original=line();parent:AddChild(original)
-local w={WB_ObjectiveResultLine1=original,Victory={SetToolTipText=function(self,text)self.tooltip=text end}}
+local w={WB_ObjectiveResultLine1=original,Victory=game.stub('/Script/UMG.Widget',{SetToolTipText=function(self,text)self.tooltip=text end})}
 function w:GetOwningPlayer()return {}end
 function w:InitializeResultLine(row)row.initialized=true end
 function w:GetAddress()return 12 end
-StaticFindObject=function()return {Create=function(_,owner,class)assert(owner==w and class=='native-line');return line()end}end
-local session={gs={WinningReasonIndex=7},mode='monroth.fap',role='client'}
+game.stub('/Game/UserInterface/MatchResult/ObjectivemodeResult/WB_ObjectiveResultScreen.WB_ObjectiveResultScreen_C',w)
+local widgetLibrary=game.stub('/Script/UMG.WidgetBlueprintLibrary',{Create=function(_,owner,class)assert(owner==w and class=='native-line');return line()end})
+StaticFindObject=function()return widgetLibrary end
+local session={gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{WinningReasonIndex=7}),mode='monroth.fap',role='client'}
 local S={CRITERIA={{key='wins',reason=1},{key='pots',reason=7},{key='lives',reason=4},{key='kills',reason=6},{key='time',reason=2},{key='props',reason=5}},R=R,C={state=function() end,session=function()return session end,net={watch=function(_,fn)receive=fn end}},O='O/'}
 function S.path(folder,name,event)return folder..name..(event and ':'..event or '')end
 dofile('candidate/runtime-source/FillAPotPlus/tests/lib/scope.lua')(S)

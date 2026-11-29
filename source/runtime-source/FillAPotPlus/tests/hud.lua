@@ -1,8 +1,15 @@
+local game=dofile('review-tests/reflection/game.lua')
 -- Native rebuild/ShowHUD order and host/guest presentation; no text-list widgets.
 local hooks,events,watchers={},{},{}
 local function hook(path,fn) hooks[path]=hooks[path] or {};table.insert(hooks[path],fn) end
 local function fire(path,...) for _,fn in ipairs(hooks[path] or {}) do fn(...) end end
 local serial=0
+-- (a widget of any kind the HUD code touches: one stub stands for them all)
+local WIDGET={'/Script/UMG.TextBlock','/Script/UMG.UniformGridPanel','/Script/UMG.CanvasPanel','/Script/UMG.VerticalBox',
+ '/Script/UMG.HorizontalBox','/Script/UMG.Image','/Script/UMG.CanvasPanelSlot','/Script/UMG.UniformGridSlot',
+ '/Game/UserInterface/ObjectiveMode/WB_LifeBlock.WB_LifeBlock_C','/Game/UserInterface/ObjectiveMode/WB_ObjectiveHudExtension.WB_ObjectiveHudExtension_C',
+ '/Game/UserInterface/ObjectiveMode/WB_CauldronBlock.WB_CauldronBlock_C',
+ '/Game/UserInterface/PlayerListAndTeamSelection/WB_TeamSelectionObjective.WB_TeamSelectionObjective_C'}
 local function node()
     serial=serial+1
     local o={address=serial,children={},SlotPadding={},RenderTransform={},Slot={LayoutData={
@@ -40,14 +47,15 @@ local function node()
     end
     o.Slot.SetLayout=function(self,v) self.LayoutData=v end
     o.Slot.SetAutoSize=function(self,v) self.auto=v end
-    return o
+    return game.stub(WIDGET,o)
 end
-local gs={CurrentRound=1,State=0,CauldronTarget=3,FilledCauldronColors={}}
-local mm={CurrentRound=1}
+local gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{CurrentRound=1,State=0,CauldronTarget=3,FilledCauldronColors={}})
+local mm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',{CurrentRound=1})
 local rules={lives=10,startReady=true,uncapped=true}
-local ps={Team=0,Lives=10,ObjectiveTeam=1,IsReady=false,IsReadyObjectiveTeamSelection=false}
+local function player(t) return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',t) end
+local ps=player{Team=0,Lives=10,ObjectiveTeam=1,IsReadyObjectiveTeamSelection=false,IsReady=false}
 local players={ps}
-local ui={}
+local ui=game.stub('/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C',{})
 local session={role='host',gs=gs,mode='monroth.fap'}
 local published,created={},{}
 local S={INFINITE_LIVES=99,HEARTS=5,O='objective/',CORE='core/',ceiling=3,U=setmetatable({},{__index=function() error('text-list HUD must be deleted') end})}
@@ -55,7 +63,8 @@ S.R={native={},post=hook,valid=function(v) return v and not v.dead and v end,
     on=function(e,fn) events[e]=events[e] or {};table.insert(events[e],fn) end}
 S.C={state=function() end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function() return session end,net={
     watch=function(topic,fn) watchers[topic]=watchers[topic] or {};table.insert(watchers[topic],fn) end,
-    publish=function(topic,value) published[topic]=value end}}
+    -- (as Core's: the host hears its own publish as it sends it)
+    publish=function(topic,value) published[topic]=value;for _,fn in ipairs(watchers[topic] or {}) do fn(value) end end}}
 dofile('candidate/runtime-source/FillAPotPlus/tests/lib/scope.lua')(S)
 S.rules=function() return rules end
 local required=0
@@ -71,21 +80,22 @@ local replication
 S.R.native.on_replication=function(fn) replication=fn end
 local bars=0;S.progressBar=function() bars=bars+1 end
 FText=function(v) return v end
-local layout={GetViewportSize=function() return {X=1920,Y=1080} end,GetViewportScale=function() return 1 end}
+local layout=game.stub('/Script/UMG.WidgetLayoutLibrary',{GetViewportSize=function() return {X=1920,Y=1080} end,GetViewportScale=function() return 1 end})
+local gameplayStatics=game.stub('/Script/Engine.GameplayStatics',{GetGameInstance=function() return game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{IngameUIManager=ui}) end})
 StaticFindObject=function(path)
     if path:find('WidgetLayoutLibrary',1,true) then return layout end
-    return {GetGameInstance=function() return {IngameUIManager=ui} end}
+    return gameplayStatics
 end
 dofile('candidate/runtime-source/FillAPotPlus/hud.lua')(S)
 local life=node();life.VerticalBox_0=node()
-life.GetOwningPlayer=function() return {PlayerState=ps} end
+life.GetOwningPlayer=function() return game.stub('/Game/Blueprints/Player/B_PlayerController.B_PlayerController_C',{PlayerState=ps}) end
 local top,image,canvas=node(),node(),node()
 top.WidgetTree={RootWidget=canvas};canvas:AddChild(image);life.VerticalBox_0:AddChild(top)
 local lifePath='/Game/UserInterface/ObjectiveMode/WB_LifeBlock.WB_LifeBlock_C:'
 fire(lifePath..'Construct',life)
 assert(#created==0,'Construct precedes HUDUserWidget publication')
-local health={Font={},ColorAndOpacity={},ShadowColorAndOpacity={},ShadowOffset={}}
-ui.HUDUserWidget={HealthBar={Health=health}}
+local health=game.stub('/Script/UMG.TextBlock',{Font={},ColorAndOpacity={},ShadowColorAndOpacity={},ShadowOffset={}})
+ui.HUDUserWidget=game.stub('/Game/UserInterface/HUD/WB_HUD.WB_HUD_C',{HealthBar=game.stub('/Game/UserInterface/HUD/HealthBar/WB_HealthBar.WB_HealthBar_C',{Health=health})})
 local w=node();w.WidgetTree={};w.CauldronBlock=node();w.WB_CauldronProgress=node();w.WB_LifeBlock=life
 local parent=node();parent:AddChild(w.CauldronBlock);ui.HUDUserWidget.ObjectiveHud=w
 local objective='/Game/UserInterface/ObjectiveMode/WB_ObjectiveHudExtension.WB_ObjectiveHudExtension_C:'
@@ -160,7 +170,22 @@ ps.IsReady=true;S.refreshHUD();assert(status.BalanceTeamSelection.text=='Startin
 -- The merged readiness option permits an empty team and checks every player.
 gs.CurrentRound=0;mm.CurrentRound=0;ps.ObjectiveTeam=0
 ps.IsReadyObjectiveTeamSelection=true
+-- The text is the start's own verdict (S.teams): live 11-22 the host alone as a spectator, Ready, saw
+-- "Starting match" while the team check refused 0 / 0.
+S.refreshHUD();assert(status.BalanceTeamSelection.text=='Waiting for players to choose a team')
+ps.ObjectiveTeam=1;S.refreshHUD();assert(status.BalanceTeamSelection.text=='Starting match','one team with a player starts')
+-- A spectator is a choice, not a wait (live 11-22: the host a spectator, the only witch not Ready yet, read
+-- 'choose a team'): the text waits for her Ready.
+ps.ObjectiveTeam=0;players={ps,player{ObjectiveTeam=1,IsReadyObjectiveTeamSelection=false}}
+S.refreshHUD();assert(status.BalanceTeamSelection.text=='Waiting for ready players','a spectator host and a witch not ready yet')
+ps.ObjectiveTeam=1
+-- Without Uncapped teams a team must have exactly the required players.
+rules.uncapped=false;required=1;players={ps,player{ObjectiveTeam=1,IsReadyObjectiveTeamSelection=true},player{ObjectiveTeam=2,IsReadyObjectiveTeamSelection=true}}
+S.refreshHUD();assert(status.BalanceTeamSelection.text=='Only one player per team')
+players={ps,player{ObjectiveTeam=2,IsReadyObjectiveTeamSelection=true}}
 S.refreshHUD();assert(status.BalanceTeamSelection.text=='Starting match')
+required=2;S.refreshHUD();assert(status.BalanceTeamSelection.text=='Waiting for 2 players on each team','the required count, not 1')
+players={ps};rules.uncapped=true;required=0;ps.ObjectiveTeam=0
 S.waiter=function() return true end;S.participant=function() return false end
 ps.IsReadyObjectiveTeamSelection=false
 S.refreshHUD();assert(status.BalanceTeamSelection.text=='Waiting for players')

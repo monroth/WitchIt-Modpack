@@ -19,17 +19,17 @@
 -- hold the tile and move the mouse); its x puts it back. Pages that stay out are the anchored ones.
 -- Windows stack: locked and anchored ones under the others, in the order they were fixed; of the
 -- others the one last touched is on top. All windows lie on one layer, each on its own host, so the
--- order is only a number per window.
+-- order is only a number per window. That layer and the corner buttons are on the mods' layer (UIKit's
+-- U.overlay): hidden while the game shows a menu over play.
 return function(R, C, U, I, W)
     -- The game's small drop-down arrow in a box of its size (a choice's, a section's fold): box, arrow.
     function W.arrow(parent)
         local mark = I.native(parent, 'SizeBox')
         mark:SetWidthOverride(14); mark:SetHeightOverride(9)
         local arrow = I.native(mark, 'Image')
-        arrow:SetBrushFromTexture(R.native.load_asset('/Game/UserInterface/UIElements/T_DropDownArrow.T_DropDownArrow'), false)
+        arrow:SetBrushFromTexture(R.asset('/Game/UserInterface/UIElements/T_DropDownArrow.T_DropDownArrow'), false)
         return mark, arrow
     end
-    local host_class = C.HOST_WIDGET
     local library = '/Script/UMG.Default__WidgetBlueprintLibrary'
     local layout = '/Script/UMG.Default__WidgetLayoutLibrary'
     local OUTLINE = {R = .42, G = .3, B = .78, A = 1}
@@ -91,30 +91,10 @@ return function(R, C, U, I, W)
     end
     -- The local player of the current world (Core sets it once the world has one).
     local function pc() return R.valid(C.session().pc) end
-    -- A game widget used as a blank host: its own texts are removed, ours go on its canvas. The
-    -- host is made to ignore the mouse; our controls take clicks, the empty canvas does not.
-    local function blank()
-        local player = pc()
-        local widget = I.object(library):Create(player, R.native.load_asset(host_class), player)
-        local root = widget.WidgetTree.RootWidget
-        root:ClearChildren()
-        widget:SetVisibility(4)
-        root:SetVisibility(4)
-        return widget, root
-    end
-    -- A corner button's host, on the viewport at z.
-    local function host(z)
-        local widget, root = blank()
-        widget:AddToViewport(z)
-        return widget, root
-    end
     -- A window's host, over the whole layer; its slot there orders it.
     local function window_host()
-        if not R.valid(layer) then
-            layer, layer_root = blank()
-            layer:AddToViewport(880)
-        end
-        local widget, root = blank()
+        if not R.valid(layer) then layer, layer_root = U.overlay(pc(), 880) end
+        local widget, root = I.blank(pc())
         local slot = layer_root:AddChildToCanvas(widget)
         slot:SetAnchors({Minimum = {X = 0, Y = 0}, Maximum = {X = 1, Y = 1}})
         slot:SetOffsets({Left = 0, Top = 0, Right = 0, Bottom = 0})
@@ -263,7 +243,7 @@ return function(R, C, U, I, W)
         if glyph == '×' then
             button = W.button(bar, {label = '×', tooltip = tip})
         else
-            local picture = glyph and R.picture(W.icons .. glyph .. '.png') or R.native.load_asset(LOCK)
+            local picture = glyph and R.picture(W.icons .. glyph .. '.png') or R.asset(LOCK)
             -- (one button whether lit or not, so nothing moves when it lights - user 11-21; lit: the game's square tinted
             -- bright and the picture yellow, not the game's lit state, a tab lit more on top than below)
             local image
@@ -638,7 +618,7 @@ return function(R, C, U, I, W)
                 C.state('WindowKit', 'Corner button ' .. tostring(w.id), wanted and 'shown' or 'hidden - ' .. (not opts.available() and 'the window is not available in this session' or 'no local player'))
             end
             if wanted and not present then
-                local widget, root = host(870)
+                local widget, root = U.overlay(pc(), 870)
                 w.icon_widget = widget
                 local box
                 box, w.icon_slot = scaled(widget.WidgetTree, root, ICON_SCALE)

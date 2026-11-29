@@ -2,10 +2,10 @@ return function(S)
     local R,C=S.R,S.C
     local problem=nil
     local objects={}
-    local appearances={}
-    local function hideMarker(actor)
+    -- A marker block every guest receives (the cauldron it owns takes its look from it; its spawned object's
+    -- owner): hiding it is Map Markers' (review 11-22: hidden here too).
+    local function relevant(actor)
         actor:SetReplicates(true);actor.bAlwaysRelevant=true;actor.NetDormancy=1
-        actor:SetActorHiddenInGame(true);actor:SetActorEnableCollision(false)
         actor:FlushNetDormancy();actor:ForceNetUpdate()
     end
     -- The map's settings (codec: target, secret, event), kept here once (user 11-20, the new format):
@@ -13,8 +13,8 @@ return function(S)
     -- editor changes them (S.setMap) and the map record saves them (package.lua).
     S.map=S.codec.mapOf()
     local function publish() if S.host() then C.net.publish('fap.map',S.map) end end
-    C.map.on_load(function(records) local r=records[S.codec.ID];S.map=S.codec.decodeMap(r and r.data);publish() end)
-    C.net.watch('fap.map',function(value) if C.mods.host_mode() then S.map=S.codec.mapOf(value) end end)   -- (a guest's only)
+    S.K.on_load(function(records) local r=records[S.codec.ID];S.map=S.codec.decodeMap(r and r.data);publish() end)
+    C.net.watch('fap.map',function(value) S.map=S.codec.mapOf(value) end)
     R.on('world_end',function() S.map=S.codec.mapOf() end)
     function S.setMap(key,value) S.map[key]=value;publish() end
     function S.settings() return S.map end
@@ -56,7 +56,7 @@ return function(S)
         for _,group in pairs(groups) do
             local allowed=#group.props>=2 and not row.info.excluded[group.path] and not avoid[group.name]
             for _,prop in ipairs(group.props) do
-                if S.distance(row.position,prop.position)<=row.info.radius^2 then allowed=false end
+                if S.distance2(row.position,prop.position)<=row.info.radius^2 then allowed=false end
             end
             if allowed then eligible[#eligible+1]=group end
         end
@@ -83,7 +83,7 @@ return function(S)
             row.pool=S.eligible(row,groups)
             if #row.pool<#pots+1 then failures[#failures+1]='Cauldron '..i..' needs '..(#pots+1)..' eligible prop kinds, with two copies of each outside its radius.' end
             for j=i+1,#pots do
-                if S.distance(row.position,pots[j].position)<1 then failures[#failures+1]='Two cauldrons overlap.' end
+                if S.distance2(row.position,pots[j].position)<1 then failures[#failures+1]='Two cauldrons overlap.' end
             end
         end
         return failures,warnings,pots,starts,groups
@@ -135,10 +135,20 @@ return function(S)
         local al,ar,asc=decal.bAbsoluteLocation,decal.bAbsoluteRotation,decal.bAbsoluteScale
         decal:SetAbsolute(not al,ar,asc);decal:SetAbsolute(al,ar,asc)
     end
+    -- The cauldrons a map has: its cauldron markers (a map of this mode), else the game's own (a stock map's). Not the
+    -- game state's list alone: a layout's cauldrons join it only after the layout is converted, and the target was
+    -- then counted from an empty list - the first round showed the game's 3 on a map of 2 (user 11-21).
+    function S.cauldronCount()
+        local pots=0
+        for _,row in ipairs(S.markers()) do if row.info.kind==1 then pots=pots+1 end end
+        return pots>0 and pots or C.session().gs.Cauldrons:GetArrayNum()
+    end
+    -- The one writer of the game state's CauldronTarget in this mode (the game writes it only at the second round's
+    -- start, round_start comes after that; in the first round it is the class's default until written here).
     function S.target()
         local session=C.session()
         if session.is_creative then return end
-        local count=session.gs.Cauldrons:GetArrayNum()
+        local count=S.cauldronCount()
         C.state('FillAPotPlus','Cauldron target',count==0 and 'not set - the map has no cauldrons' or 'set from the map and the rule')
         if count==0 then return end
         local base=S.settings().target
@@ -166,7 +176,7 @@ return function(S)
         pot.GameState=s.gs;pot.Gamemode=s.gm
         pot.MinPropSphere:SetSphereRadius(row.info.radius,false)
         S.potAppearance(pot,row.info)
-        hideMarker(row.actor)
+        relevant(row.actor)
         pot:FlushNetDormancy();pot:ForceNetUpdate()
         return pot
     end
@@ -207,13 +217,7 @@ return function(S)
         problem=failures[1]
         if problem then S.log('Map cannot be played: %s',problem) end
         if problem then S.U.message('Map problems',S.mapExplanation(failures,warnings,pots,starts,groups));return end
-        local looks={}
-        for _,row in ipairs(pots) do
-            objects[#objects+1]=convertPot(row)
-            local p=row.position
-            looks[#looks+1]={position={X=p.X,Y=p.Y,Z=p.Z},info=row.info}
-        end
-        C.net.publish('fap.cauldrons',looks)
+        for _,row in ipairs(pots) do objects[#objects+1]=convertPot(row) end
         local s=C.session();local points={}
         for _,row in ipairs(starts) do
             local destination=row.destination
@@ -221,7 +225,7 @@ return function(S)
             local t=S.transform(row.actor,destination.witch)
             local point=g:BeginDeferredActorSpawnFromClass(s.gm,S.asset(S.path(S.O,'B_ObjectiveWitchRespawnPoint')),t,1,nil,2)
             point:SetReplicates(true);point:SetOwner(row.actor);g:FinishSpawningActor(point,t,2)
-            objects[#objects+1]=point;points[#points+1]=point;hideMarker(row.actor)
+            objects[#objects+1]=point;points[#points+1]=point;relevant(row.actor)
         end
         S.log('Map converted: %d cauldrons, %d witch respawn points',#pots,#points)
         if #points>0 then s.gm.AllWitchRespawnPoints=points end
@@ -236,6 +240,9 @@ return function(S)
         if problem then C.state('FillAPotPlus','Match start','blocked - the map has a problem: '..problem);out:set(false) end
     end)
     S.onMatchHost.on('round_start',S.target)
+    -- (and as the session begins: a stock map's cauldrons are the level's, there before any round - with the rule's
+    -- extra cauldrons the team screen showed the game's number)
+    S.onMatchHost.session(function(s) if R.valid(s.gs) then S.target() end end)
     -- A guest joining a running round restarts it natively, which puts the native target
     -- back without a round_start (user 11-04: 3 instead of 7).
     -- Only then: every other restart reaches round_start, and a join after the match has
@@ -250,23 +257,26 @@ return function(S)
         found:set(destination~=nil)
         if destination then pot:K2_TeleportTo(destination.witch,pot:K2_GetActorRotation()) end
     end)
-    local function clientPot(pot)
-        local p=pot:K2_GetActorLocation()
-        for _,row in ipairs(appearances) do
-            if S.distance(p,row.position)<1 then
-                S.potAppearance(pot,row.info)
-                return
-            end
-        end
+    -- A guest's cauldron takes its look from its marker block: the host makes the marker the cauldron's owner, and
+    -- the block with its record reaches every machine (no message of the mod: what a guest can know itself, PLAN
+    -- rule 2). Asked as the cauldron's owner arrives and as the block's record does (Map Markers tells it) -
+    -- whichever comes last; the cauldron a block owns is kept as its owner arrives (review 11-22: every block that
+    -- loaded scanned every cauldron, and read a marker answer kept from before the record came).
+    local CAULDRON=S.path(S.O,'B_ObjectiveCauldron')
+    local owned={}   -- marker block address -> the cauldron it owns (a guest's)
+    local function look(pot,info)
+        C.state('FillAPotPlus','Guest cauldron look',info and 'from its marker' or 'waiting - its marker block has not arrived yet')
+        if info then S.potAppearance(pot,info) end
     end
-    C.net.watch('fap.cauldrons',function(rows)
-        if not C.mods.host_mode() then return end   -- (a guest's only: the host never takes its own - see voting.lua)
-        appearances=rows
-        for _,pot in ipairs(R.find_all(S.path(S.O,'B_ObjectiveCauldron'))) do clientPot(pot) end
+    S.onMatch.actors('/Script/Engine.Actor:OnRep_Owner',CAULDRON,function(pot)
+        local marker=R.valid(pot:GetOwner())
+        if S.host() or not marker then return end
+        owned[marker:GetAddress()]=pot
+        look(pot,S.marker(marker))
     end)
-    -- A guest's cauldron gets its look from the host's rows, whenever the cauldron arrives.
-    S.onMatch.actors('/Script/Engine.Actor:OnRep_Owner',S.path(S.O,'B_ObjectiveCauldron'),function(pot)
-        if not S.host() then clientPot(pot) end
+    S.MM.on_arrival(function(block,info,def)
+        local pot=owned[block:GetAddress()]
+        if pot and R.valid(pot) and S.inMatch() and not S.host() and def.record==S.codec.ID then look(pot,info) end
     end)
     -- The game's own pool of wanted props (its prop lists, made when a round loads its props)
     -- holds Common props only. Once it is made, the kinds of the other categories this map allows,
@@ -298,5 +308,5 @@ return function(S)
         gs.ValidProps=valid
         S.log('Wanted props: %d kinds of the allowed categories join the pool',added)
     end)
-    R.on('world_end',function() appearances={}; problem=nil;objects={};S.ceiling=nil end)
+    R.on('world_end',function() problem=nil;objects={};owned={};S.ceiling=nil end)
 end

@@ -192,7 +192,6 @@ return function(S)
         C.net.publish('fap.result',fact)
     end)
     C.net.watch('fap.result',function(value)
-        if not C.mods.host_mode() then return end   -- (a guest's only: the host never takes its own - see voting.lua)
         fact=value
         if R.valid(screen) and S.inMatch() then render(screen) end
     end)

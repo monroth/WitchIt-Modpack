@@ -10,10 +10,10 @@
 # content/standins.py, run in the editor once.
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "$0")" && pwd)
-PROJECT=${WITCHIT_PROJECT:-/mnt/SATA-1/Temp/WitchIt-claude/ue-project/WitchIt}
-ROOT=${UNREAL_ENGINE:-/mnt/SATA-1/UnrealEngine-5.7}
+PROJECT=${WITCHIT_PROJECT:?set WITCHIT_PROJECT to the WitchIt Unreal project folder}
+ROOT=${UNREAL_ENGINE:?set UNREAL_ENGINE to the Unreal Engine 5.7 folder}
 ENGINE=$ROOT/Engine/Binaries/Linux/UnrealEditor-Cmd
-RETOC=${RETOC:-/mnt/SATA-1/Temp/WitchitData/recon/assets/tools/retoc-src/target/release/retoc}
+RETOC=${RETOC:?set RETOC to the retoc executable}
 OUT=$HERE/../runtime-source/EffectKit/Paks
 rsync -a --exclude Saved --exclude Intermediate --exclude DerivedDataCache --exclude Binaries "$HERE/WitchIt/" "$PROJECT/"
 "$ROOT/Engine/Build/BatchFiles/Linux/Build.sh" WitchItEditor Linux Development -Project="$PROJECT/WitchIt.uproject" -waitmutex >/dev/null

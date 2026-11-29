@@ -158,7 +158,20 @@ return function(S)
     end)
     local uiPath='/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C:'
     S.onMatch.post(uiPath..'ShowRewards',function(ui)
-        if S.shownRound()==2 and ballot then ui.RewardsWidget.NextScreenTime=0 end
+        local straight=S.shownRound()==2 and ballot~=nil
+        S.log('Map vote: the results screen shows (%s)',straight and 'the vote screen right after' or ballot and 'not the last round' or 'no ballot from the host yet')
+        if straight then ui.RewardsWidget.NextScreenTime=0 end
+    end)
+    -- A spectator gets the results screen but not the rewards and the vote after it (the game's own way,
+    -- live VM 11-21): the vote screen opens for them as long after the results as the players get it.
+    S.onMatch.post(uiPath..'ShowObjectiveResult',function(ui)
+        local ps=R.valid(C.session().pc) and R.valid(C.session().pc.PlayerState)
+        if not (ps and S.team(ps)==0 and S.shownRound()==2) then return end
+        R.after(10000,function()
+            if not (ballot and ballot.open and R.valid(ui)) then S.log('Map vote: no vote screen for the spectator (%s)',ballot and 'the ballot is closed' or 'no ballot');return end
+            S.log('Map vote: the vote screen opens for the spectator')
+            ui:ShowMapVote()
+        end)
     end)
     local preserveRandom=false
     S.onMatchHost.pre(S.path(S.CORE,'B_GameMode','DetermineNextMapFromVotes'),function(gm)
@@ -168,9 +181,9 @@ return function(S)
         local index=S.calc.winner(counts(),#offers)
         local s=C.session();local row=offers[index]
         S.log('Map vote won: %s (%s)',tostring(row.name),tostring(row.kind))
-        if row.kind=='stock' then C.catalog.choose(s.gi.UsedMatchOptions,s.gs.MapsToVote[index],nil,row.file)
+        if row.kind=='stock' then S.K.choose(s.gi.UsedMatchOptions,s.gs.MapsToVote[index],nil,row.file)
         else S.selectMap(s.gi.UsedMatchOptions,row) end
-        C.catalog.opening(s.gi,s.gi.UsedMatchOptions,true)
+        S.K.opening(s.gi,s.gi.UsedMatchOptions,true)
         preserveRandom=true;ballot.open=false;ballot.winner=index-1;publish()
         return true
     end)
@@ -184,16 +197,14 @@ return function(S)
     S.onMatchHost.post(S.path(S.MATCH,'B_MatchOptions','CopyMatchOptions'),function(options,source)
         local gi=C.session().gi
         if R.valid(source) and copyingRandom and options==gi.NextMatchOptions and source==gi.UsedMatchOptions then
-            C.catalog.choose(options,gi.MapManager.RandomMapCycle)
+            S.K.choose(options,gi.MapManager.RandomMapCycle)
             preserveRandom,copyingRandom=false,false
         end
     end)
     C.net.watch('fap.ballot',function(value)
-        -- (only a guest takes the host's ballot - known from joining, not from the session's role: at each map's
-        -- begin the host reads offline for a moment, took its own old closed ballot, and then made no new one and
-        -- skipped the next map's choice - live 11-21: no vote, a random map each half)
-        if not C.mods.host_mode() then return end
         ballot=value
+        -- (a guest's view of the ballot: on its change only, not on each vote)
+        C.state('FillAPotPlus','Map vote ballot from the host',value and ('%d maps, %s'):format(#value.rows,value.open and 'open' or 'closed') or 'none')
         if R.valid(screen) then refresh(screen) end
     end)
     S.onMatch.post('/Game/UserInterface/MatchResult/MapVote/WB_MapVoteScreen.WB_MapVoteScreen_C:Construct',function(w)
@@ -201,6 +212,7 @@ return function(S)
     end)
     S.onMatch.post('/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C:ShowMapVote',function(ui)
         local w=ui.MapVoteWidget
+        S.log('Map vote: the vote screen shows (%s)',ballot and 'the mode\'s ballot' or 'no ballot - the game\'s own')
         if R.valid(w) then
             screen=w;refresh(w)
             if cards[1] then cards[1].MapEntry:SetUserFocus(w:GetOwningPlayer());cards[1].MapEntry:SetKeyboardFocus() end

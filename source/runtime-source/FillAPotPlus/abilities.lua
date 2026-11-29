@@ -27,7 +27,7 @@ return function(S)
     end
     -- (on every machine: the rule is the one source, each game makes its own lists from it - a guest's too, which
     -- had only the game's; as the rules change and as a session begins)
-    C.rules.on_change(function(pkg) if pkg == 'FillAPotPlus' and S.active() then S.allowSkills() end end)
+    S.RK.on_change(function(pkg) if pkg == 'FillAPotPlus' and S.active() then S.allowSkills() end end)
     S.onMatch.session(function() S.allowSkills() end)
     -- (outside Fill a Pot+ nothing stays unlocked)
     C.on_session(function() if not S.active() then C.abilities.allow('FillAPotPlus', nil) end end)

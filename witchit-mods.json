@@ -33,18 +33,6 @@
      },
      "sha256": "d46530e476b882cc3e85df5be76e4b1a80f422eac372cf22eff9bbed4e1263d0"
     },
-    "0.5.1": {
-     "folders": [
-      "EditorTweaks"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:worldkit": "0.2.*",
-      "windowkit": "0.2.*",
-      "world-edits": "0.5.*"
-     },
-     "sha256": "48540a602d67418927decc4e066df065a8442c71f6a12d9edb2ce6786760a284"
-    },
     "0.5.1-nightly.202611210204": {
      "folders": [
       "EditorTweaks"
@@ -56,11 +44,23 @@
       "world-edits": "0.5.1-nightly.202611210204"
      },
      "sha256": "48540a602d67418927decc4e066df065a8442c71f6a12d9edb2ce6786760a284"
+    },
+    "0.5.1-nightly.202611300031": {
+     "folders": [
+      "EditorTweaks"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:worldkit": "0.2.0-nightly.202611300031",
+      "windowkit": "0.2.0-nightly.202611300031",
+      "world-edits": "0.5.1-nightly.202611300031"
+     },
+     "sha256": "a20488fa1132ec75f1b006393b857a0179f0588b24422a10549d5322aae95a41"
     }
    }
   },
   "effectkit": {
-   "description": "Library of effects: particles, streams toward targets, colours of objects.",
+   "description": "Library of effects: particles, and bursts of them toward targets.",
    "folders": [
     "EffectKit"
    ],
@@ -70,15 +70,6 @@
     "technical"
    ],
    "versions": {
-    "0.1.0": {
-     "folders": [
-      "EffectKit"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.*"
-     },
-     "sha256": "c72187bcb68f1a111104ced080fe6270e13bd803c127e883505d1ee35ab0db6c"
-    },
     "0.1.0-nightly.202611210204": {
      "folders": [
       "EffectKit"
@@ -87,6 +78,24 @@
       "monroth/WitchIt-Core:core": "0.5.0-nightly.202611210204"
      },
      "sha256": "c72187bcb68f1a111104ced080fe6270e13bd803c127e883505d1ee35ab0db6c"
+    },
+    "0.1.0-nightly.202611300031": {
+     "api": [
+      "SPARK_STREAM",
+      "WISPS",
+      "WISPS_DRAG",
+      "niagara",
+      "params",
+      "pointers",
+      "remove"
+     ],
+     "folders": [
+      "EffectKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031"
+     },
+     "sha256": "6a9ba3777baa216aa11b969b8edf50585bfd2b80adc582555a396f8b9d79cf21"
     }
    }
   },
@@ -123,19 +132,6 @@
      },
      "sha256": "df311885bc6cf241cb464c6cc72a6b3c51ca8331eb4d662f79e81ae75d80ab0e"
     },
-    "0.6.0": {
-     "folders": [
-      "FillAPotPlus"
-     ],
-     "needs": {
-      "effectkit": "0.1.*",
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.*",
-      "monroth/WitchIt-Core:worldkit": "0.2.*",
-      "world-edits": "0.5.*"
-     },
-     "sha256": "e2fbf23ecbeef469cf3d73a588212170f069dfc1aa62f459f5ea263b6de82123"
-    },
     "0.6.0-nightly.202611210204": {
      "folders": [
       "FillAPotPlus"
@@ -147,6 +143,21 @@
       "monroth/WitchIt-Core:worldkit": "0.2.0-nightly.202611210204"
      },
      "sha256": "ff427eb78429f38a1dc25e95656b0e9dde15101c708f4c6133a7a9962bb738b9"
+    },
+    "0.6.0-nightly.202611300031": {
+     "folders": [
+      "FillAPotPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611300031",
+      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:worldkit": "0.2.0-nightly.202611300031",
+      "world-edits": "0.5.1-nightly.202611300031"
+     },
+     "sha256": "b1d7c39d37c61a0927d39533a6880734bcda09857c090445d7dbcbbbd37db4b9"
     }
    }
   },
@@ -182,17 +193,6 @@
      },
      "sha256": "949328b11d257045d3336ad80b7272dd02569df4acddd65a2ab1c3f5c2fd15a5"
     },
-    "0.6.0": {
-     "folders": [
-      "MatchRulesPlusPlus"
-     ],
-     "needs": {
-      "effectkit": "0.1.*",
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:uikit": "0.5.*"
-     },
-     "sha256": "2262864e2b5d66cb176656d89cb6d4f558d5a3fed30ea49721f52e2d3947a421"
-    },
     "0.6.0-nightly.202611210204": {
      "folders": [
       "MatchRulesPlusPlus"
@@ -203,6 +203,18 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611210204"
      },
      "sha256": "2262864e2b5d66cb176656d89cb6d4f558d5a3fed30ea49721f52e2d3947a421"
+    },
+    "0.6.0-nightly.202611300031": {
+     "folders": [
+      "MatchRulesPlusPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
+     },
+     "sha256": "1d61b6bd9142e7353f2b15c59da9e681f80ca49860bfad4f339bf8d67a180a09"
     }
    }
   },
@@ -228,16 +240,6 @@
      },
      "sha256": "e8803f1634c2b33c50939d6e6ff3eec52e3d3d1de2396e01e904e128f1bbc1a7"
     },
-    "0.1.1": {
-     "folders": [
-      "Pause"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:uikit": "0.5.*"
-     },
-     "sha256": "1dd5dcced04c5d8d6534ae88d1fee7c05550a0de6e697ced1c67f21cde77e3c2"
-    },
     "0.1.1-nightly.202611210204": {
      "folders": [
       "Pause"
@@ -247,6 +249,16 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611210204"
      },
      "sha256": "1dd5dcced04c5d8d6534ae88d1fee7c05550a0de6e697ced1c67f21cde77e3c2"
+    },
+    "0.1.1-nightly.202611300031": {
+     "folders": [
+      "Pause"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
+     },
+     "sha256": "c7d1a5ad65395bf9bbef8bd570f699e14ffb398608d25ceceed3fd78daf053ee"
     }
    }
   },
@@ -272,16 +284,6 @@
      },
      "sha256": "f18789487c5b51aa1918c5a94eb185187a7d77ad8cb360ad514e8d85bb312ce6"
     },
-    "0.2.0": {
-     "folders": [
-      "WindowKit"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:uikit": "0.5.*"
-     },
-     "sha256": "52ab56324c7e962451acfa24d42cae27dd3fa676e6d8261cc9d8f00c06697cf1"
-    },
     "0.2.0-nightly.202611210204": {
      "folders": [
       "WindowKit"
@@ -291,6 +293,49 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611210204"
      },
      "sha256": "52ab56324c7e962451acfa24d42cae27dd3fa676e6d8261cc9d8f00c06697cf1"
+    },
+    "0.2.0-nightly.202611300031": {
+     "api": [
+      "action",
+      "arrow",
+      "bare",
+      "button",
+      "carried",
+      "check_fields",
+      "choice",
+      "focused",
+      "icon",
+      "icons",
+      "list",
+      "main",
+      "number",
+      "numbers",
+      "on_hover",
+      "opened",
+      "out",
+      "outs",
+      "picture",
+      "pull_page",
+      "pullable",
+      "pullout",
+      "row",
+      "section",
+      "segments",
+      "stays_apart",
+      "tab",
+      "tile",
+      "toggle",
+      "under_mouse",
+      "window"
+     ],
+     "folders": [
+      "WindowKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
+     },
+     "sha256": "16fb7abf908486e18d64fcbdf204629a45a630750ef81e2b9b7aab516ec7c99c"
     }
    }
   },
@@ -318,16 +363,6 @@
      },
      "sha256": "fd57cacb7eaa63201c980314482c775b8d045ad6904ca49e2ab7aed6521f9356"
     },
-    "0.5.1": {
-     "folders": [
-      "BaseWorldPlus"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.*",
-      "monroth/WitchIt-Core:mapmarkers": "0.2.*"
-     },
-     "sha256": "05a00c9bd939583218dfff951804151b4f84b0c2062793a79c8e1e6a5e41cab0"
-    },
     "0.5.1-nightly.202611210204": {
      "folders": [
       "BaseWorldPlus"
@@ -337,6 +372,17 @@
       "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611210204"
      },
      "sha256": "05a00c9bd939583218dfff951804151b4f84b0c2062793a79c8e1e6a5e41cab0"
+    },
+    "0.5.1-nightly.202611300031": {
+     "folders": [
+      "BaseWorldPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.0-nightly.202611300031",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202611300031",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.0-nightly.202611300031"
+     },
+     "sha256": "df36a65cff7b4f224339a1fd13ad43fbc89675735745a0a17aa4fe8fc6d43816"
     }
    }
   }

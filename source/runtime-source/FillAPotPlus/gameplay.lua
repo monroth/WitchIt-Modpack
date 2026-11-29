@@ -15,8 +15,8 @@ return function(S)
         local session=C.session()
         local gm,gs,mm=session.gm,session.gs,S.manager()
         local rules=S.rules()
-        C.state('FillAPotPlus','Team requirement',(rules.uncapped or rules.startReady) and ('the mode checks the teams itself (uncapped %s, start when ready %s)'):format(tostring(rules.uncapped),tostring(rules.startReady)) or 'the game\'s own')
-        if rules.uncapped or rules.startReady then
+        C.state('FillAPotPlus','Team requirement',S.ownCheck(rules) and ('the mode checks the teams itself (uncapped %s, start when ready %s)'):format(tostring(rules.uncapped),tostring(rules.startReady)) or 'the game\'s own')
+        if S.ownCheck(rules) then
             mm.IgnorePlayersPerTeamRequirement=true;mm.RequiredPlayersPerTeam=1000000
             -- (what the players' games read: the team screen's text, and their pause menu, which offers
             -- surrender only above 1 per team)
@@ -43,44 +43,14 @@ return function(S)
     for _,method in ipairs({'EnsureInitialize','InitializeOverride','ReceiveBeginPlay','UpdateCustomGameMatchOptions'}) do
         S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode',method),S.applyGameplay)
     end
-    -- Everyone (present: not waiting, not leaving if asked) has the property, and someone is there;
-    -- player id 0 need not have it when asked (the game's own ready check leaves it out).
-    local function ready(property,skipDisconnected,exceptId0)
-        local count=0
-        for _,ps in ipairs(S.players()) do
-            if not S.waiter(ps) and (not skipDisconnected or not ps.IsPendingDisconnect) then
-                count=count+1
-                if not ps[property] and not (exceptId0 and ps:GetPlayerId()==0) then return false end
-            end
-        end
-        return count>0
-    end
-    -- Players per team the match needs (the host's Required Players per Team; 0, an empty team,
-    -- only with Uncapped teams).
-    function S.required()
-        local rules=S.rules()
-        local options=C.options()
-        return math.max(rules.uncapped and 0 or 1,math.tointeger(options.RequiredPlayersPerTeam) or 0)
-    end
-    -- Where the game's own team check is off (Uncapped teams, or No timer: see applyGameplay) the
-    -- mode checks the teams itself: each team has the required players (Uncapped: at least them),
-    -- and someone is there (a player with no team is put in one as the match starts).
+    -- The start's checks are facts.lua's (S.ownCheck, S.teams, S.ready), the verdict the waiting text shows too.
     S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','IsPlayerTeamSelectionBalanced'),function(gm,_,out)
         local rules=S.rules()
-        if not rules.uncapped and not rules.startReady then
+        if not S.ownCheck(rules) then
             C.state('FAP','Team check',out:get() and 'passes' or ('refuses - the game\'s own check, needed %s per team'):format(tostring(C.options().RequiredPlayersPerTeam)))
             return
         end
-        local count,a,b=0,0,0
-        for _,ps in ipairs(S.players()) do
-            if not ps.IsPendingDisconnect then
-                count=count+1
-                if S.team(ps)==1 then a=a+1 elseif S.team(ps)==2 then b=b+1 end
-            end
-        end
-        local n=S.required()
-        local ok
-        if rules.uncapped then ok=count>0 and a>=n and b>=n else ok=a==n and b==n end
+        local ok,_,a,b,n=S.teams()
         out:set(ok)
         -- (live 11-20 two witches on one side could not start, after a new start from the menu they could:
         -- why a start is refused, told when it changes)
@@ -88,17 +58,17 @@ return function(S)
             tostring(rules.uncapped),tostring(rules.startReady)))
     end)
     S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','AreAllPlayersReadyWithTeamSelection'),function(gm,out)
-        local all=ready('IsReadyObjectiveTeamSelection',S.rules().startReady)
+        local all=S.ready('team')
         C.state('FillAPotPlus','Team selection ready check',all and 'everyone is ready' or 'waiting for a player to be ready (or nobody is present)')
         out:set(all)
     end)
     S.onMatchHost.post(S.path(S.CORE,'B_GameMode','CheckIfAllPlayersAreReady'),function(gm,out)
-        local all=ready('IsReady',true,not S.rules().startReady)
+        local all=S.ready('round')
         C.state('FillAPotPlus','Start ready check',all and 'everyone is ready' or 'waiting for a player to be ready (or nobody is present)')
         out:set(all)
     end)
     S.onMatchHost.post(S.path(S.CORE,'B_GameMode','RandomizeTeamSelection'),function(gm)
-        if not S.rules().uncapped and not S.rules().startReady then return end
+        if not S.ownCheck() then return end
         for _,ps in ipairs(S.players()) do
             if not ps.IsPendingDisconnect then
                 if S.team(ps)==0 then

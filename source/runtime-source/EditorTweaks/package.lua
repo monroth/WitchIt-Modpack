@@ -28,9 +28,9 @@ return function(R,C,U)
     E.on_change(Pick.changed)
     local aim=dofile(dir..'aim.lua')(R,Objects,api,Pick)
     dofile(dir..'hide_window.lua')(W,C,Objects,api,aim)
-    R.key('bwp.select','Home',aim.toggle,{label='Hide tool aim',tip='Hide tool: aim on/off',context='Creative'})
-    R.key('bwp.hide','Insert',aim.hide,{label='Hide aimed object',tip='Hide tool: hide the aimed object',context='Creative'})
-    R.key('bwp.undo','PageUp',aim.undo,{label='Hide tool undo',tip='Hide tool: undo the last change (any editor\'s)',context='Creative'})
+    R.key('bwp.select','Home',aim.toggle,{label='Hide tool aim',tip='Hide tool: aim on/off',places={'creative'}})
+    R.key('bwp.hide','Insert',aim.hide,{label='Hide aimed object',tip='Hide tool: hide the aimed object',places={'creative'}})
+    R.key('bwp.undo','PageUp',aim.undo,{label='Hide tool undo',tip='Hide tool: undo the last change (any editor\'s)',places={'creative'}})
     R.on('world_end',function() aim.reset();E.Instances.clear() end)
     return api
 end

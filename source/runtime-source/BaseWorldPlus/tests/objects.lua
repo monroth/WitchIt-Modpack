@@ -1,10 +1,11 @@
 -- Which actors hide whole: one table in objects.lua decides it, lists them and names effects.
+local game=dofile('review-tests/reflection/game.lua')
 local O=dofile('candidate/runtime-source/BaseWorldPlus/objects.lua')
 -- (an actor of class, made from the classes after it: IsA by the path's class name)
 local function actor(class,...)
     local chain={[class]=true};for _,parent in ipairs({...}) do chain[parent]=true end
-    return {GetFullName=function() return class..' /Game/Maps/X.X:PersistentLevel.A' end,
-        IsA=function(_,path) return chain[path:match('[%./]([^%./]+)$')]==true end}
+    return game.stub('/Script/Engine.Actor',{GetFullName=function() return class..' /Game/Maps/X.X:PersistentLevel.A' end,
+        IsA=function(_,path) return chain[path:match('[%./]([^%./]+)$')]==true end})
 end
 for _,class in ipairs({'StaticMeshActor','NiagaraActor','Emitter','PointLight','SpotLight','RectLight','AmbientSound',
     'B_Palm01_C','B_Palm07_C','B_SpringPad_C'}) do
@@ -28,13 +29,14 @@ local function component(name,physics)
     function c:SetCollisionEnabled(v) assert(not self.BodyInstance.bSimulatePhysics or v~=0,'physics stops before collision goes');self.BodyInstance.CollisionEnabled=v end
     function c:SetVisibility(v) self.bVisible=v end
     function c:SetHiddenInGame(v) self.bHiddenInGame=v end
-    return c
+    return game.stub('/Script/Engine.BoxComponent',c)
 end
 local box,trigger=component('Box',true),component('Trigger',false)
 box.AttachChildren={{get=function() return trigger end}}
 local pad={bHidden=false,bActorEnableCollision=true,RootComponent=box}
 function pad:SetActorHiddenInGame(v) self.bHidden=v end
 function pad:SetActorEnableCollision(v) assert(not box.BodyInstance.bSimulatePhysics or v,'physics stops before collision goes');self.bActorEnableCollision=v end
+game.stub('/Script/Engine.Actor',pad)
 local saved=O.capture(pad)
 O.hide(saved);assert(pad.bHidden and not pad.bActorEnableCollision and not box.BodyInstance.bSimulatePhysics)
 O.restore(saved);assert(not pad.bHidden and pad.bActorEnableCollision and box.BodyInstance.bSimulatePhysics and not trigger.BodyInstance.bSimulatePhysics)

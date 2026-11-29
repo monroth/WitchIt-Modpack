@@ -1,5 +1,5 @@
 return function(S)
-    local R,C,U = S.R,S.C,S.U
+    local R,C,U,RK = S.R,S.C,S.U,S.RK
     local PKG='FillAPotPlus'
     -- The criteria a winner is decided by, and their order (a text rule: a list of all six; the
     -- ones left out: a list of fewer).
@@ -26,7 +26,7 @@ return function(S)
         end
         if count<#CRITERIA then return set end
     end
-    -- Fill a Pot+'s rules (Core's rules). 'custom': on the Custom Match screen; 'own': its tab.
+    -- Fill a Pot+'s rules (RulesKit's). 'custom': on the Custom Match screen; 'own': its tab.
     -- Live ones apply at once; the others from the next match.
     local function number(key,label,lo,hi,step,initial,slider,extra)
         local spec={key=key,label=label,kind='number',min=lo,max=hi,step=step,initial=initial,page='none',
@@ -40,9 +40,10 @@ return function(S)
         return spec
     end
     local specs={
-        number('lives','Witch Lives',1,255,1,4,{1,10},{infinite=true,help='Slide to ∞ for unlimited lives, or type 1–255.'}),
-        bool('uncapped','Uncapped teams',false,{help='Teams may have more players than the Required Players per Team.'}),
-        bool('single','Play only one round',false),
+        -- (the Custom Match screen's rows: the host's setup, not passed around with the rules - user 11-21)
+        number('lives','Witch Lives',1,255,1,4,{1,10},{infinite=true,setup=true,help='Slide to ∞ for unlimited lives, or type 1–255.'}),
+        bool('uncapped','Uncapped teams',false,{setup=true,help='Teams may have more players than the Required Players per Team.'}),
+        bool('single','Play only one round',false,{setup=true}),
         bool('extras','Unlock abilities and power-ups',false),
         bool('divinationOrb','Divination Orb',true,{live=true,help='The orb in the HUD that shows how close a wanted prop is. Off: there is no orb in the match.'}),
         number('propIndicator','Prop indicator range (m)',.1,nil,1,20,{5,60},{live=true}),
@@ -58,7 +59,7 @@ return function(S)
         {key='order',label='Winner priority',kind='text',initial='wins,time,pots,lives,props,kills',page='none',valid=function(v) return order(v)~=nil end},
         {key='off',label='Criteria left out',kind='text',initial='props,kills',page='none',valid=function(v) return off(v)~=nil end},
     }
-    C.rules.declare(PKG,specs)
+    RK.declare(PKG,specs)
     local TAB_KEYS={'extras','divinationOrb','propIndicator','propSparks','propSparksFrom','targetOffset','respawn','totems','filledRevive','revive','potTime','scoutPowerup'}
     -- The host's own choices that are no match rules are the game's options themselves, read when
     -- asked (audit 11-20: they were copied into a table at hosting and patched by hand after): Team
@@ -91,20 +92,20 @@ return function(S)
     function S.selected(options)
         return R.valid(options.GameMode)~=nil and options.GameMode:GetFName():ToString()=='B_ObjectiveGameMode_C' and not C.mods.vanilla(options)
     end
-    -- The rules in force (Core's), with the Custom Match screen's choices this match runs with.
+    -- The rules in force (RulesKit's), with the Custom Match screen's choices this match runs with.
     function S.rules()
         local out={}
-        for _,spec in ipairs(specs) do out[spec.key]=C.rules.get(PKG,spec.key) end
+        for _,spec in ipairs(specs) do out[spec.key]=RK.get(PKG,spec.key) end
         local chosen=S.host() and hostState() or remoteState or {roleChoice=true,startReady=false}
         out.roleChoice,out.startReady=chosen.roleChoice,chosen.startReady
         return out
     end
-    -- Guests get the host's choices (the rules reach them through Core).
+    -- Guests get the host's choices (the rules reach them through RulesKit).
     function S.publishRules()
         if S.host() then C.net.publish('fap.state',hostState()) end
     end
-    C.net.watch('fap.state',function(value) if C.mods.host_mode() and type(value)=='table' then remoteState=value end end)   -- (a guest's only)
-    C.rules.on_change(function(pkg,key)
+    C.net.watch('fap.state',function(value) if type(value)=='table' then remoteState=value end end)
+    RK.on_change(function(pkg,key)
         if pkg==PKG and key=='targetOffset' and S.host() and S.inMatch() then S.target() end
     end)
     local function applyLabel()
@@ -117,11 +118,10 @@ return function(S)
     end
     R.pre(custom..'ForceObjectiveMap',function(w)
         local options=w.NextMatchOptions
-        -- The game puts its objective map in: this mode keeps a saved map it plays (one it does not
-        -- play is taken back), or its map cycle.
+        -- The game puts its objective map in: this mode keeps a saved map that plays here, or its map cycle (one
+        -- that does not play is MapKit's to take back - review 11-22: it was taken back here too).
         if not S.selected(options) then return end
-        if options.CustomMapSelected and not C.catalog.plays(options) then S.log('The chosen saved map does not play in this mode: taken back');C.catalog.unpick(options) end
-        if options.CustomMapSelected or S.text(options.MapData[S.F.file])=='RandomMapCycle' then return true end
+        if options.CustomMapSelected and S.K.plays(options) or S.text(options.MapData[S.F.file])=='RandomMapCycle' then return true end
     end)
     -- Hosted with 0 players per team without Uncapped teams: the game's own team check then wants
     -- exactly 0 in each team - no Ready, the match never starts (user 11-20, "You need 0 players per
@@ -131,7 +131,7 @@ return function(S)
         -- (the rules hosted with: the host's edited ones - they come into force only as the session starts, after
         -- this; live VM2 11-20 Uncapped on read as off here, 0 was raised to 1, a lone witch never started - and
         -- the user's two witches on one side)
-        if not S.selected(options) or C.rules.shown(PKG,'uncapped') then return end
+        if not S.selected(options) or RK.shown(PKG,'uncapped') then return end
         if (math.tointeger(options.RequiredPlayersPerTeam) or 0)<1 then
             S.log('Hosting with 0 players per team without uncapped teams: raised to 1')
             options.RequiredPlayersPerTeam=1
@@ -156,10 +156,10 @@ return function(S)
         return true
     end)
     local views={}
-    local function shown(key) return C.rules.shown(PKG,key) end
-    local function change(key,value) C.rules.set(PKG,key,value) end
+    local function shown(key) return RK.shown(PKG,key) end
+    local function change(key,value) RK.set(PKG,key,value) end
     local function build(parent,scroll)
-        local controls,paint=U.rule_rows(parent,PKG,TAB_KEYS)
+        local controls,paint=RK.rows(parent,PKG,TAB_KEYS)
         local buttons,boxes={},{}
         local function caption(i,k) return 'Winner priority '..i..': '..S.criteria[k] end
         local function used(k) return not off(shown('off'))[k] end
@@ -194,7 +194,7 @@ return function(S)
             repaint()
         end
     end
-    U.rules_tab('match_rules',build)
+    RK.tab(build)
     S.onMatchHost.on('round_start',function(gs)
         local mm=S.manager()
         local manager=mm:GetAddress()
@@ -234,8 +234,8 @@ return function(S)
         if not view and not selected then list.SelectedOptionLabel:SetText(list.SelectedOption);return end
         if not view then
             local parent=w.Slider_WitchLives:GetParent()
-            -- The second column (UIKit's, made first: the rows placed after Witch Lives stand above it).
-            local own=U.parts.native(U.match_column(w),'VerticalBox')
+            -- The second column (RulesKit's, made first: the rows placed after Witch Lives stand above it).
+            local own=U.parts.native(RK.match_column(w),'VerticalBox')
             -- (where the game's own Witch Lives stands, as on Fill a Pot)
             local box=U.section(parent,{})
             U.place_after(box,w.Slider_WitchLives)
@@ -247,7 +247,7 @@ return function(S)
                 value=math.tointeger(w.NextMatchOptions.RequiredPlayersPerTeam) or 1,
                 tooltip='Slide from 1 to 3, or type any number from 0 to 8.',
                 on_commit=function(v) w.NextMatchOptions.RequiredPlayersPerTeam=v;w:LoadCustomMatchOptions() end})
-            local lives,paintLives=U.rule_rows(box,PKG,{'lives'})
+            local lives,paintLives=RK.rows(box,PKG,{'lives'})
             -- (their fields as wide as a number needs: the cell less a margin at the right)
             for _,row in ipairs({requiredRow,lives[1]}) do
                 local slot=row.InputField.Slot;local p=slot.Padding
@@ -260,7 +260,7 @@ return function(S)
             local sides={{value=0,label='Random'},{value=1,label='Choice'}}
             local _,setSide=U.combo(column,{label='First Round Side',options=sides,value=w.NextMatchOptions.TeamSwitchingOption,
                 on_change=function(v) w.NextMatchOptions.TeamSwitchingOption=v;w:LoadCustomMatchOptions();S.sideChanged() end})
-            local choices,paintChoices=U.rule_rows(column,PKG,{'uncapped','single'})
+            local choices,paintChoices=RK.rows(column,PKG,{'uncapped','single'})
             view={box=box,required=required,setRequired=setRequired,setSide=setSide,right=own,
                 paint=function() paintLives();paintChoices() end};views[id]=view
             for _,c in ipairs(choices) do lives[#lives+1]=c end

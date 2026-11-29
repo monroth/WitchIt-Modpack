@@ -36,7 +36,7 @@ return function(S)
         for _,p in ipairs(s.pots) do
             if p.active and p.wanted then
                 for _,prop in ipairs(p.wanted.props) do
-                    if R.valid(prop.actor) and S.freeProp(prop.actor,own) then closest=math.min(closest,S.distance(position,prop.actor:K2_GetActorLocation())) end
+                    if R.valid(prop.actor) and S.freeProp(prop.actor,own) then closest=math.min(closest,S.distance2(position,prop.actor:K2_GetActorLocation())) end
                 end
             end
         end
@@ -134,8 +134,10 @@ return function(S)
         end end
         preview=s
         local create=StaticFindObject('/Script/UMG.Default__WidgetBlueprintLibrary')
-        s.overlay=create:Create(s.pc,S.asset('/Game/UserInterface/UIElements/WB_TooltipTextContent.WB_TooltipTextContent_C'),s.pc)
-        local canvas=S.new('/Script/UMG.CanvasPanel',s.overlay.WidgetTree);s.overlay.WidgetTree.RootWidget=canvas
+        -- (on the mods' layer, UIKit's U.overlay: hidden while a game menu is open - review 23.11, it went straight
+        -- onto the screen, over the pause menu)
+        local canvas
+        s.overlay,canvas=S.U.overlay(s.pc,1000)
         if S.rules().divinationOrb~=false then   -- (not with the orb switched off by its rule)
             s.orb=create:Create(s.pc,S.asset('/Game/UserInterface/ObjectiveMode/WB_DivineOrb.WB_DivineOrb_C'),s.pc)
             local slot=canvas:AddChildToCanvas(s.orb)
@@ -143,8 +145,6 @@ return function(S)
             slot:SetPosition({X=-140,Y=-175});slot:SetSize({X=96,Y=96})
             s.orb:SetVisibility(4);s.orb.Percentage=0
         end
-        s.overlay:AddToViewport(1000);s.overlay:SetAnchorsInViewport({Minimum={X=0,Y=0},Maximum={X=1,Y=1}})
-        s.overlay:SetVisibility(4)
         for _,p in ipairs(pots) do
             p.progress=0;p.count=0;p.at=now();p.stacks=0;p.witches={};p.active=false
             -- The game's cauldron, solid as in a match; its own circle and prop spheres tell this

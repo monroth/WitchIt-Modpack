@@ -9,13 +9,14 @@ local Instances=dofile(dir..'instances.lua')
 local Geometry=dofile(dir..'geometry.lua')
 local Store=dofile(dir..'store.lua')
 return function(R,C,U)
+    local K=assert(R.packages.MapKit,'World edits needs MapKit')
     local files=Store.new(R)
     dofile(dir..'teleporters.lua')(R,C,U,assert(R.packages.MapMarkers,'World edits needs MapMarkers'))
     dofile(dir..'world_properties.lua')(R,C)
     do
         local leaves=dofile(dir..'leaf_assets.lua')
-        R.log('BaseWorldPlus','Loading %d leaf assets of the base world (each load is logged by the runtime)',#leaves)
-        for _,path in ipairs(leaves) do R.native.load_asset(path) end
+        R.log('BaseWorldPlus','Asking for %d leaf assets of the base world',#leaves)
+        R.assets(leaves)
     end
     -- World edits never touch a vanilla session.
     local hooks=C.scoped(function(s) return s.mode~='vanilla' end)
@@ -41,7 +42,7 @@ return function(R,C,U)
     own_copy=function(source,world)
         local key=source.path..':'..source.sum
         if read[key] then return read[key] end
-        local records=C.map.read(mods..source.path)
+        local records=K.read(mods..source.path)
         local record=records and records[Store.ID]
         if not record or checksum(record.data)~=source.sum then
             log('World edits of %s differ from the host\'s copy',source.path);return nil
@@ -106,11 +107,11 @@ return function(R,C,U)
     C.on_playtest(function() if state then collide(state) end end)
     local function replace(info,data,source)
         clear()
-        local s={world=info.world,layout=info.layout_id,host=info.host,data=data,originals={},
+        local s={world=info.world,layout=info.layout_id,host=C.owns(),data=data,originals={},
             spawned={},is_playtest=C.session().is_playtest,source=source}
         state=s
         local count=0;for _ in pairs(data.hidden) do count=count+1 end
-        log('Apply world=%s host=%s hidden=%d geometry=%d',data.world,tostring(info.host),count,data.geometry and #data.geometry.actors or 0)
+        log('Apply world=%s host=%s hidden=%d geometry=%d',data.world,tostring(s.host),count,data.geometry and #data.geometry.actors or 0)
         for key,row in pairs(data.hidden) do apply_one(s,key,row) end
         Geometry.restore(R,s,function() return state==s end,function() collide(s);publish() end)
     end
@@ -124,7 +125,7 @@ return function(R,C,U)
         if not R.valid(c.world) or not R.valid(c.pc) then return end
         if state and state.unread then return end
         if not state then
-            replace({world=c.world,layout_id='',host=true,is_playtest=false},
+            replace({world=c.world,layout_id='',is_playtest=false},
                 {version=1,world=world_id(c.world),hidden={}})
         end
         return state,c.pc
@@ -177,7 +178,7 @@ return function(R,C,U)
     end
     hooks.on('layout_loaded',function(info)
         if not R.valid(info.world) then return end
-        if not info.host then
+        if not C.owns() then
             local value=host_value
             local data=value and value.layout==info.layout_id and resolve(value)
             if data and data.world==world_id(info.world) then replace(info,data)
@@ -189,7 +190,7 @@ return function(R,C,U)
         end
         local data=return_data
         local name=world_id(info.world)
-        local record=C.map.loaded[Store.ID]
+        local record=K.loaded[Store.ID]
         local source=not data and record and shipped(info.layout_id)
         source=source and {path=source,sum=checksum(record.data)} or nil
         if not data and record then
@@ -219,7 +220,7 @@ return function(R,C,U)
         local data=resolve(value)
         if not data then C.state('BaseWorldPlus','Host world edits','not applied - this machine\'s copy of the map differs from the host\'s');clear();return end
         if state and state.data==data then return end
-        replace({world=c.world,layout_id=value.layout,host=false,is_playtest=c.is_playtest},data)
+        replace({world=c.world,layout_id=value.layout,is_playtest=c.is_playtest},data)
     end
     C.net.watch('bwp.world',function(value)
         if value and value.data then Store.validate(value.data) end
@@ -230,9 +231,9 @@ return function(R,C,U)
         if state and state.host and not info.autosave then state.layout=info.layout_id;state.source=nil;publish() end
     end)
     -- Saving a layout carries its world edits inside it; an unread record stays as it came.
-    C.map.module(Store.ID,{save=function()
+    K.module(Store.ID,{save=function()
         -- Not editing this map (a vanilla session, or the edits never applied): they stay as they came.
-        if not state then local r=C.map.loaded[Store.ID];if r then return r.version,r.data end;return end
+        if not state then local r=K.loaded[Store.ID];if r then return r.version,r.data end;return end
         if not state.host then return end
         if state.unread then return state.unread.version,state.unread.data end
         local d=state.data
@@ -244,11 +245,12 @@ return function(R,C,U)
     hooks.post(creative..'EndPlayTest',function()
         if return_data then
             local c=C.session()
-            replace({world=c.world,layout_id=state and state.layout or '',host=C.owns(c),is_playtest=false},return_data)
+            replace({world=c.world,layout_id=state and state.layout or '',is_playtest=false},return_data)
         end
         return_data=nil
     end)
-    hooks.post(creative..'NewLayout',function()
+    -- Clear Map: the world as it is without a map (MapKit's records of it are gone too, so a save keeps no old edits).
+    hooks.on('layout_cleared',function()
         clear();C.net.publish('bwp.world',false)
     end)
     -- Entering a vanilla session removes every edit.

@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local Layout=dofile('candidate/runtime-source/FillAPotPlus/bar_layout.lua')
 for n=1,10 do
  local plan,width=Layout.layout(n);assert(#plan==n*4 and width>0)
@@ -10,15 +11,18 @@ for n=1,10 do
  if n==3 then assert(width==512)end
 end
 local created=0
+local SLOT={'/Script/UMG.CanvasPanelSlot','/Script/UMG.HorizontalBoxSlot','/Script/UMG.SizeBoxSlot'}
+local WIDGET={'/Script/UMG.Image','/Script/UMG.SizeBox','/Script/UMG.CanvasPanel','/Script/UMG.HorizontalBox',
+ '/Game/UserInterface/ObjectiveMode/WB_CauldronProgress.WB_CauldronProgress_C'}
 local function slot()
- return {Size={},Padding={Left=0,Top=0,Right=0,Bottom=0},HorizontalAlignment=2,VerticalAlignment=2,
+ return game.stub(SLOT,{Size={},Padding={Left=0,Top=0,Right=0,Bottom=0},HorizontalAlignment=2,VerticalAlignment=2,
   LayoutData={Offsets={Left=1,Top=2,Right=512,Bottom=64}},
   SetHorizontalAlignment=function(self,v)self.HorizontalAlignment=v end,
   SetVerticalAlignment=function(self,v)self.VerticalAlignment=v end,
   SetPadding=function(self,v)self.Padding=v end,SetSize=function()end,
-  SetOffsets=function(self,v)self.LayoutData.Offsets=v end,SetZOrder=function()end}
+  SetOffsets=function(self,v)self.LayoutData.Offsets=v end,SetZOrder=function()end})
 end
-local function node(name)
+local function node(name,members)
  local o={name=name,children={},Slot=slot(),Clipping=1,visibility=4,Brush={ResourceObject=name,ImageSize={X=512,Y=64}},ColorAndOpacity={}}
  function o:AddChild(child)
   self.children[#self.children+1]=child;child.parent=self;child.Slot=slot();return child.Slot
@@ -27,6 +31,7 @@ local function node(name)
   for i,v in ipairs(self.parent.children)do if v==self then table.remove(self.parent.children,i);break end end
   self.parent=nil
  end
+ for key,value in pairs(members or {})do o[key]=value end
  function o:GetAddress()return self.name end
  function o:GetParent()return self.parent end
  function o:GetAllChildren()return self.children end
@@ -42,14 +47,16 @@ local function node(name)
  function o:SetRenderScale()end
  function o:GetDesiredSize()return {X=512,Y=64}end
  function o:ForceLayoutPrepass()end
- return o
+ return game.stub(WIDGET,o)
 end
-local outside,parent,widget=node('outside'),node('art'),node('progress')
-outside:AddChild(widget);widget:AddChild(parent)
+local outside,parent=node('outside'),node('art')
+local images={}
 for _,name in ipairs({'Back','Galss','Cauldron1','Cauldron2','Cauldron3'})do
- local image=node(name);parent:AddChild(image);widget[name]=image
+ local image=node(name);parent:AddChild(image);if name~='Back' then images[name]=image end   -- (Back is only a child's name; the game's widget has no member of it)
 end
-local gs={CauldronTarget=3,FilledCauldronColors={{R=0,G=0,B=0},{R=1,G=0,B=0},{R=1,G=0,B=0}}}
+local widget=node('progress',images)
+outside:AddChild(widget);widget:AddChild(parent)
+local gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{CauldronTarget=3,FilledCauldronColors={{R=0,G=0,B=0},{R=1,G=0,B=0},{R=1,G=0,B=0}}})
 local events,hooks,refreshes={},{},0
 local policy={ceiling=3}
 local session={gs=gs,mode='monroth.fap',role='host'}

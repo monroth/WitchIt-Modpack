@@ -1,13 +1,14 @@
 -- The pause: the host's key stops the round timer and tells everyone through the game; the next
 -- round's timer start keeps it stopped; the key again resumes it. Not in Creative, not as a guest.
+local game=dofile('review-tests/reflection/game.lua')
 local hooks,keys,entries,events,boxes={},{},{},{},{}
 local R={native={},valid=function(v) return v end,log=function() end,
     pre=function() end,post=function(p,f) hooks[p]=f end,on=function() end,after=function() return function() end end,
     key=function(id,_,f) keys[id]=f end,settings=function(_,d) return d end,save_settings=function() end}
 dofile('candidate/runtime-source/Core/tests/lib/mods.lua')(R)
 local notices=0
-local gs={SendGameMessageMulticast=function() notices=notices+1 end,IsA=function() return false end}
-local gm={TimerIsCounting=true}
+local gs=game.stub('/Game/Blueprints/Core/B_GameState.B_GameState_C',{SendGameMessageMulticast=function() notices=notices+1 end,IsA=function() return false end})
+local gm=game.stub('/Game/Blueprints/Core/B_GameMode.B_GameMode_C',{TimerIsCounting=true})
 local session={role='host',mode='Objective',gs=gs,gm=gm}
 local C={state=function() end,session=function() return session end,on_session=function() end}
 C.scoped=function(applies) return {pre=function() end,on=function(e,f) events[e]=function(...) if applies(session) then return f(...) end end end,

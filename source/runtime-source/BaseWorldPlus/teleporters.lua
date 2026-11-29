@@ -10,9 +10,9 @@ return function(R,C,U,MM)
     -- Placed on MapMarkers' green screen; rune stones of older maps stay teleporters.
     local CARRIERS={MM.GREEN_SCREEN,MM.RUNE_STONE}
     local LOOKS={'None','Island portal','Tower pad','Doorway','Colored rune'}
-    R.native.load_asset(ZONE)
+    R.assets({ZONE})
     -- A map with teleporters needs World edits to play.
-    C.map.module(ID,{})
+    R.packages.MapKit.module(ID,{})
     local function defaults(info)
         local pink=MM.colour.PINK
         info.colour=info.colour or {R=pink.R,G=pink.G,B=pink.B,A=pink.A}
@@ -59,14 +59,14 @@ return function(R,C,U,MM)
             end)
         elseif info.look==2 then
             local name=info.kind=='entrance' and 'NS_TowerPortalEntrance' or 'NS_TowerPortalExit'
-            L.niagara('/Game/Effects/Tower/'..name..'.'..name)
+            L.real(L.niagara('/Game/Effects/Tower/'..name..'.'..name))
         elseif info.look==3 then
             local root='/Game/Environment/WitchHouse/WitchPortal/'
             local mat=info.kind=='entrance' and 'MI_WitchPortalTwistEntry' or 'MI_WitchPortalTwistExit'
-            L.mesh(root..'SM_WitchPortal.SM_WitchPortal',nil,root..mat..'.'..mat)
+            L.real(L.mesh(root..'SM_WitchPortal.SM_WitchPortal',nil,root..mat..'.'..mat))
         elseif info.look==4 then
-            L.mesh('/Game/Environment/WitchForest/SM_RuneRayCircle.SM_RuneRayCircle',nil,
-                '/Game/Environment/WitchForest/MI_RuneRaysGreen.MI_RuneRaysGreen')
+            L.real(L.mesh('/Game/Environment/WitchForest/SM_RuneRayCircle.SM_RuneRayCircle',nil,
+                '/Game/Environment/WitchForest/MI_RuneRaysGreen.MI_RuneRaysGreen'))
         end
         if MM.editing() and not actor.IsPreview then
             local selector=L.part('BoxComponent',{X=p.X,Y=p.Y,Z=p.Z+75})
@@ -111,7 +111,7 @@ return function(R,C,U,MM)
             end
             local check=P.cooked(P.el,'WB_CheckBoxWithEditableLabel',P.box(P.content,446,36))
             check.DescriptiveLabel=FText('Two-way');check.DescriptiveLabelText:SetText(check.DescriptiveLabel)
-            check:SetIsCheckedWithoutEvent(twoWay(first));check:SetIsEnabled(P.host)
+            check:SetIsCheckedWithoutEvent(twoWay(first))
             P.action(check,{check=function()
                 local value=check.CheckBox:IsChecked()
                 if value==twoWay(first) then return end
@@ -119,11 +119,8 @@ return function(R,C,U,MM)
                 for _,row in ipairs(markers()) do
                     if row.info.pairId==first.pairId then
                         if row.info.kind=='entrance' then
-                            local before={};for k,v in pairs(row.info) do before[k]=v end
-                            row.info.twoWay=value;MM.stamp(row.actor,row.info)
-                            MM.changed(row.actor,before);MM.changed(row.actor,row.info)   -- (the zones follow)
-                        end
-                        MM.look(row.actor,row.info)
+                            row.info.twoWay=value;MM.set(row.actor,row.info)   -- (the zones follow)
+                        else MM.look(row.actor,row.info) end
                     end
                 end
             end})
@@ -131,7 +128,7 @@ return function(R,C,U,MM)
             choice.DescriptiveLabel=FText('Look');choice.DescriptiveLabelText:SetText(choice.DescriptiveLabel)
             choice.Options:Empty()
             for index,label in ipairs(LOOKS) do choice.Options[index]=FText(label) end
-            choice:SetOptionIndex(first.look);choice:SetIsEnabled(P.host)
+            choice:SetOptionIndex(first.look)
             -- The native row keeps a third of its width empty and pads the combo; the dropdown follows the combo.
             local combo=choice.ComboboxSizeSwitcher;local grid=combo:GetParent()
             grid:SetColumnFill(0,.35);grid:SetColumnFill(1,.65);grid:SetColumnFill(2,0)

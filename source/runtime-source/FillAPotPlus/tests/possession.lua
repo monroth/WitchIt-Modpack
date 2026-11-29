@@ -1,9 +1,11 @@
+local game=dofile('review-tests/reflection/game.lua')
 local pre,post,events,queue={},{},{},{}
 local field='MeshList_3_9A021886472783B7C6D4C1A40C1D892E'
 local function array(rows)
  function rows:ForEach(fn)for i=1,#self do local v=self[i];fn(i,{get=function()return v end})end end
  return rows
 end
+local PROP={'/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C','/Game/Blueprints/Props/Bases/B_MultiStaticMeshProp.B_MultiStaticMeshProp_C'}
 local function prop(id)
  local p={IsFreezed=true,StartAwake=false,IsSleeping=true}
  function p:GetAddress()return id end
@@ -15,10 +17,10 @@ local function prop(id)
   'HandleSleepServer','WakeFromSleep','HandleWakeServer','UpdateFromFrozenState','FlushNetDormancy','ForceNetUpdate','SetActorTickEnabled'})do
   p[fn]=function(self,value)self[fn..'Called']=value==nil or value end
  end
- return p
+ return game.stub(PROP,p)
 end
 local original=prop(1)
-local meshes=array{original};local gs={AllProps=array{original},Proplist={Contains=function() return true end,Find=function()return {get=function()return {[field]=meshes}end}end}}
+local meshes=array{original};local gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{AllProps=array{original},Proplist={Contains=function() return true end,Find=function()return {get=function()return {[field]=meshes}end}end}})
 local session={gm='gm',gs=gs,mode='monroth.fap',role='host'}
 local S={COPIES=field,C={session=function()return session end},R={native={}}}
 local R=S.R
@@ -39,7 +41,7 @@ function R.native.spawn(class,gm,pose,init)
 end
 dofile('candidate/runtime-source/FillAPotPlus/possession.lua')(S)
 local pawn='/Game/Blueprints/Player/Pawns/B_PropPawnPhysics.B_PropPawnPhysics_C:'
-local body={ControllingProp=original,PropTemplate=original}
+local body=game.stub('/Game/Blueprints/Player/Pawns/B_PropPawnPhysics.B_PropPawnPhysics_C',{ControllingProp=original,PropTemplate=original})
 local function destroy(p,reason)pre.destroy(p,{get=function()return reason end})end
 local function drain()while #queue>0 do table.remove(queue,1)()end end
 session.role='client';post[pawn..'PropPossessed'](body);destroy(original,0);drain();assert(spawns==0)

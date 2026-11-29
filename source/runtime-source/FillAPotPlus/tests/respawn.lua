@@ -1,8 +1,11 @@
+local game=dofile('review-tests/reflection/game.lua')
 local hooks,pre,events={},{},{}
 local pointClass='Objective/B_ObjectiveWitchRespawnPoint'
+local POINT={'/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveWitchRespawnPoint.B_ObjectiveWitchRespawnPoint_C',
+ '/Game/Blueprints/Player/PlayerStarts/B_WitchPlayerStart.B_WitchPlayerStart_C'}   -- (the code treats a respawn point and a witch start alike)
 local function point(z,unsafe)
  local p={position={X=1,Y=2,Z=z},rotation={Pitch=10,Yaw=20,Roll=30},scale={X=2,Y=3,Z=4},unsafe=unsafe,
-  RootComponent={SetMobility=function()end}}
+  RootComponent=game.stub('/Script/Engine.SceneComponent',{SetMobility=function()end})}
  function p:K2_GetActorLocation()return self.position end
  function p:K2_GetActorRotation()return self.rotation end
  function p:GetActorScale3D()return self.scale end
@@ -10,17 +13,17 @@ local function point(z,unsafe)
  function p:K2_TeleportTo(v,r)self.position=v;self.rotation=r;return true end
  function p:SetActorEnableCollision(v)self.collision=v end
  function p:K2_DestroyActor()self.destroyed=true end
- return p
+ return game.stub(POINT,p)
 end
 local safe,unsafe=point(80),point(80,true)
-local gm={AllWitchRespawnPoints={}}
-local options={CustomMapSelected=false,MapData={builtin=false}}
-local session={gm=gm,gi={IsCurrentlyInMatch=true,UsedMatchOptions=options},mode='monroth.fap',role='host'}
+local gm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameMode.B_ObjectiveGameMode_C',{AllWitchRespawnPoints={}})
+local options=game.stub('/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C',{CustomMapSelected=false,MapData={builtin=false}})
+local session={gm=gm,gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{IsCurrentlyInMatch=true,UsedMatchOptions=options}),mode='monroth.fap',role='host'}
 local found={[pointClass]={safe,unsafe}}
 local S={R={},C={session=function()return session end},O='Objective/',F={builtin='builtin'},
  path=function(folder,name,method)return folder..name..(method and ':'..method or '')end,
  values=function(v)return v end,
- distance=function(a,b)return (a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2 end,
+ distance2=function(a,b)return (a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2 end,
  ground=function(p)if not p.unsafe then return {witch={X=5,Y=6,Z=98},marker={X=5,Y=6,Z=80}}end end}
 S.R.post=function(p,fn)hooks[p]=fn end
 S.R.pre=function(p,fn)pre[p]=fn end
@@ -28,6 +31,7 @@ S.R.observe=S.R.pre
 S.R.on=function(p,fn)events[p]=fn end
 S.R.find_all=function(path)local rows={};for i,p in ipairs(found[path] or {})do rows[i]=p end;return rows end
 dofile('candidate/runtime-source/FillAPotPlus/tests/lib/scope.lua')(S)
+dofile('candidate/runtime-source/Core/game.lua')(S.R,S.C)   -- (Core's one list of the witch starts: C.starts)
 S.R.native={spawn=function(_,_,pose,init)
  local p=point(pose.Z);p.SetReplicates=function()end;init(p);return p
 end}
@@ -46,7 +50,7 @@ assert(not S.groundTotem(unsafe) and unsafe.destroyed and unsafe.collision==fals
 -- Only official maps get fallback points from native player starts.
 found[pointClass]={};gm.AllWitchRespawnPoints={}
 found['/Game/Blueprints/Player/PlayerStarts/B_WitchPlayerStart.B_WitchPlayerStart_C']={point(96)}
-S.prepareRespawns();assert(#gm.AllWitchRespawnPoints==1)
+S.prepareRespawns();assert(#gm.AllWitchRespawnPoints==1,'The game\'s own witch starts, from Core')
 gm.AllWitchRespawnPoints={};options.CustomMapSelected=true;S.prepareRespawns();assert(#gm.AllWitchRespawnPoints==0)
 session.mode='vanilla';pre[respawn](gm);assert(#gm.AllWitchRespawnPoints==0)
 session.mode='monroth.fap';session.role='client';pre[respawn](gm);assert(#gm.AllWitchRespawnPoints==0)

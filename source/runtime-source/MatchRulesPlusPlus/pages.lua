@@ -1,7 +1,7 @@
 -- The native Game Rules pages: reading the rules in force, staging a document for the
 -- next match, Creative playtests, painting the pages and recording edits made on them.
 return function(M)
-    local R,C,U,D=M.R,M.C,M.U,M.doc
+    local R,C,U,D,RK=M.R,M.C,M.U,M.doc,M.RK
     local hooks,settings,schema=M.hooks,M.settings,M.schema
     local RULEUI,CREATIVE=M.RULEUI,M.CREATIVE
     local editorRules,activeCreative=nil,false
@@ -21,13 +21,14 @@ return function(M)
             options=options or M.nextOptions()
             source,mode=options:GetGameRules(),forMode or M.pathOf(options.GameMode)
         end
-        -- (every mod's rules: Core's rules sections)
-        local doc={format='MatchRulesPlusPlus',version=2,mode=mode,native={},extras=C.saved_rules.collect(),effective={}}
+        -- (every mod's rules: RulesKit's sections)
+        local doc={format='MatchRulesPlusPlus',version=2,mode=mode,native={},extras=RK.sections(),effective={}}
         for category in pairs(schema.collections) do doc.native[category]=D.read(source,category) end
         for _,group in ipairs(schema.groups) do
             local effective={}
             local parameters=M.params(group)
-            if parameters then doc.effective[group.category..':'..group.id]=effective end
+            -- (by the number the game knows the group by: what is in force now, never kept, for this session's machines)
+            if parameters then doc.effective[group.category..':'..group.type]=effective end
             for _,row in ipairs(parameters and group.rows or {}) do
                 local value=parameters[row.name]
                 -- Modifiers other than Move or Damage are off in Fill a Pot, all are off in Impostor.
@@ -51,8 +52,10 @@ return function(M)
     local function setRules(options,rules,custom)
         options.GameRules,options.GameRulesToLoad,options.IsUsingCustomRules=rules,'',custom
     end
-    -- Put a document's rules in the next match's options.
+    -- Put a document's rules in the next match's options (through the one input boundary, clean(): whatever brought
+    -- them - a code, a file, an offer, Core's kept rules of a mode - rules this game does not have are left out there).
     function M.stage(doc,options)
+        doc=D.clean(doc)
         if not M.editable() then R.log(M.PKG,'Rules not staged: only the host can select rules');U.message('Rules','Only the host can select rules in this session.');return end
         options=options or M.nextOptions()
         if doc.mode~=M.pathOf(options.GameMode) then R.log(M.PKG,'Rules not staged: they are for %s, the options are for %s',tostring(doc.mode),tostring(M.pathOf(options.GameMode)));U.message('Rules','Select the preset’s game mode first.');return end
@@ -132,10 +135,9 @@ return function(M)
         {asset='PowerupRules/WB_PowerupConfigure.WB_PowerupConfigure_C',refresh='RefreshPowerupUI',category='powerups',
             typeField='CurrentPowerupType',slider='OnFloatParamSliderRealValueChanged',apply='ApplyRules'},
     }
-    -- The schema group a page control belongs to; match rules number their controls.
+    -- The schema group a page control belongs to (the page's type number; match rules number their controls).
     local function groupOf(page,widget,control)
-        local id=page.typeField and widget[page.typeField] or control.Index
-        return D.index[page.category][id],id
+        return D.byType(page.category,page.typeField and widget[page.typeField] or control.Index)
     end
     -- A guest's edits on these pages: their own rules, for a code. They never reach the match.
     local function guestEntry(doc,category,id)
@@ -143,10 +145,12 @@ return function(M)
             if entry.id==id then return entry end
         end
     end
+    -- (nil when the guest has no value of their own: the host's is painted then - live 11-22, a `false` here
+    -- painted every slider of the match's view at 0 and every checkbox off)
     local function guestValue(category,id,name)
-        local mine=M.view=='mine' and settings.guestRules
-        local entry=mine and guestEntry(mine,category,id)
-        return entry and entry.values[name]
+        if M.view~='mine' or not settings.guestRules then return nil end
+        local entry=guestEntry(settings.guestRules,category,id)
+        if entry then return entry.values[name] end
     end
     local function setGuestValue(category,id,name,value)
         local doc=M.guestEdited()
@@ -178,12 +182,16 @@ return function(M)
                         local kind=control:GetClass():GetFName():ToString()
                         local isBool=kind=='WB_CheckBoxWithEditableLabel_C'
                         if isBool or kind=='WB_SliderWithEditableLabel_C' then
-                            local group,id=groupOf(page,widget,control)
+                            local group=groupOf(page,widget,control)
+                            local id=group and group.id
                             local metadata=isBool and control.BoolParameter or control.FloatParameter
-                            -- (a control the schema does not know: the game paints it)
+                            -- (a control the schema does not know: the game paints it - but on a mod's ability's
+                            -- page a row its own type does not drive is shown nowhere: the game would read it from
+                            -- the parent's row, it would change nothing - review 11-22 B5)
                             local row=group and group.byNativeName[R.text(metadata.Name):lower()]
                             local value
                             if not row then
+                                if group and group.mod then control:SetVisibility(1) end   -- (Collapsed)
                             elseif draftValues then
                                 value=draftValues[id] and draftValues[id][row.name]
                                 if value==nil then
@@ -192,7 +200,7 @@ return function(M)
                             elseif C.guest(s) then
                                 local effective=M.hostView and M.hostView.document.effective
                                 value=guestValue(page.category,id,row.name)
-                                local hostRow=effective and effective[page.category..':'..id]
+                                local hostRow=effective and effective[page.category..':'..group.type]
                                 if value==nil and hostRow then value=hostRow[row.name] end
                                 if value==nil then value=M.params(group)[row.name] end
                             else value=M.params(group)[row.name] end
@@ -255,7 +263,10 @@ return function(M)
         if page.typeField then
             local event=page.category=='skills' and 'BndEvt__WB_SkillRules_Button_Reset_K2Node_ComponentBoundEvent_1_Clicked__DelegateSignature'
                 or 'BndEvt__WB_ModConfigure_Button_Reset_K2Node_ComponentBoundEvent_1_Clicked__DelegateSignature'
-            hooks.pre(RULEUI..page.asset..':'..event,function(widget) dropGuest(page.category,widget[page.typeField]) end)
+            hooks.pre(RULEUI..page.asset..':'..event,function(widget)
+                local group=D.byType(page.category,widget[page.typeField])
+                if group then dropGuest(page.category,group.id) end
+            end)
         end
     end
     hooks.pre(M.TABS..':ResetAllToDefault',function(screen)
@@ -275,7 +286,8 @@ return function(M)
                     return
                 end
                 if not R.valid(sender) then return end
-                local group,id=groupOf(page,widget,sender)
+                local group=groupOf(page,widget,sender)
+                local id=group and group.id
                 local metadata=event=='OnCheckBoxValueChanged' and sender.BoolParameter or sender.FloatParameter
                 local row=group and group.byNativeName[R.text(metadata.Name):lower()]
                 if not row then return end
@@ -289,15 +301,16 @@ return function(M)
         end
     end
     -- Each game mode's own rules of the game (Core's memory, rules per mode): the next match's
-    -- rules of that mode, or the game's own. (The mods' own rules are kept per mode by Core's rules.)
+    -- rules of that mode, or the game's own. (The mods' own rules are kept per mode by RulesKit.)
     C.memory.register(M.PKG..'.native',{
         save=function(options,mode) return M.custom(options) and D.clean(M.capture(true,nil,options,mode)) or false end,
         -- (Core keeps the records by mode: the record handed is this mode's - the mode is Core's word, not
-        -- checked again here; a record kept before 11-20 could carry another mode's name)
+        -- checked again here; a record kept before 11-20 could carry another mode's name; staging cleans it)
         load=function(doc,options)
             R.log('Match Rules ++','Rules of the game mode: %s',doc and 'its own' or 'the game\'s')
             if doc then doc.mode=M.pathOf(options.GameMode);M.stage(doc,options) else M.useNativeRules(options) end
-        end})
+        end,
+        shared=function() return not C.memory.rules_per_mode() end})
     local saveScreen=RULEUI..'WB_SaveLoadGameRules.WB_SaveLoadGameRules_C:Construct'
     hooks.post(saveScreen,function(page)
         if not M.editable() then return end

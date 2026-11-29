@@ -1,6 +1,6 @@
 local base='candidate/runtime-source/'
 local Store=dofile(base..'BaseWorldPlus/store.lua')
-local mapdata=dofile(base..'Core/mapdata.lua')
+local mapdata=dofile(base..'MapKit/mapdata.lua')
 local R={json=dofile(base..'WitchItRuntime/Scripts/json.lua')}
 local files=Store.new(R)
 -- A bundled map's world edits travel in its map record (MAPDATA.md); a map without edits has none.

@@ -27,4 +27,61 @@ return function(S)
     -- The game's own fields (the state's MaxLives 0, a witch's Lives 99) are what the mod writes to make the game
     -- behave so (gameplay.lua), not a second place to ask.
     function S.infinite(rules) return (rules or S.rules()).lives=='infinite' end
+    -- Players per team the match needs (the host's Required Players per Team; 0, an empty team, only with Uncapped
+    -- teams).
+    function S.required()
+        return math.max(S.rules().uncapped and 0 or 1,math.tointeger(C.options().RequiredPlayersPerTeam) or 0)
+    end
+    -- The start of a match, decided whole here (review 11-22: the ready check and the waiting text had their own copies
+    -- of the start's checks, and could say "Starting match" while the start was refused). Where the game's own team
+    -- check is off (Uncapped teams or Start when ready: gameplay.lua) the mode checks the teams and the Ready itself.
+    function S.ownCheck(rules) rules=rules or S.rules();return rules.uncapped or rules.startReady end
+    -- Everyone present is ready for a step of the start - 'team': the team screen's Ready (the game's
+    -- AreAllPlayersReadyWithTeamSelection), 'round': a round's Ready (its CheckIfAllPlayersAreReady). Present: not
+    -- watching until the next round (rejoin.lua), and not leaving - which counts on the team screen as in the game's
+    -- own check unless Start when ready is on; player id 0 need not be ready for a round, as in the game's own check,
+    -- unless Start when ready is on. Returns all ready (and someone present), the players present.
+    function S.ready(step)
+        local startReady=S.rules().startReady
+        local property=step=='team' and 'IsReadyObjectiveTeamSelection' or 'IsReady'
+        local skipLeaving=step~='team' or startReady
+        local exceptId0=step~='team' and not startReady
+        local count,all=0,true
+        for _,ps in ipairs(S.players()) do
+            if not S.waiter(ps) and not (skipLeaving and ps.IsPendingDisconnect) then
+                count=count+1
+                if not ps[property] and not (exceptId0 and ps:GetPlayerId()==0) then all=false end
+            end
+        end
+        return all and count>0,count
+    end
+    -- The teams: each has the required players (Uncapped: at least them, and not both empty - spectators are no
+    -- players of the match; live VM 11-21 the host alone as a spectator, Ready by Auto host, started an empty match).
+    -- Returns ok; why not, as the waiting text says it; the players in team A, in team B, the needed.
+    function S.teams()
+        local a,b=0,0
+        for _,ps in ipairs(S.players()) do
+            if not ps.IsPendingDisconnect then
+                if S.team(ps)==1 then a=a+1 elseif S.team(ps)==2 then b=b+1 end
+            end
+        end
+        local n=S.required()
+        local why
+        if a<n or b<n then why=n>1 and ('Waiting for '..n..' players on each team') or 'Waiting for a player on each team'
+        elseif a+b==0 then why='Waiting for players to choose a team'
+        elseif not S.rules().uncapped and (a>n or b>n) then why=n==1 and 'Only one player per team' or ('Only %d players per team'):format(n) end
+        return why==nil,why,a,b,n
+    end
+    -- The waiting text of the start, read from the checks above (nil: the game's own check and text; '': a round is
+    -- running). A spectator is a choice the start allows - the host's Auto host is one: who has not joined a team is
+    -- no reason to wait (live 11-22 'choose a team' while the only witch had not pressed Ready).
+    function S.startText()
+        if not S.ownCheck() then return nil end
+        if S.round()>0 and C.session().gs.State~=0 then return '' end
+        local ready,present=S.ready(S.round()==0 and 'team' or 'round')
+        if present==0 then return 'Waiting for players' end
+        local ok,why=S.teams()
+        if not ok then return why end
+        return ready and 'Starting match' or 'Waiting for ready players'
+    end
 end

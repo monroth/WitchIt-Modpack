@@ -1,5 +1,5 @@
 return function(S)
-    local R,C=S.R,S.C
+    local R,C,K=S.R,S.C,S.K
     local F,L=S.F,S.L
     local definitions=dofile(S.dir..'bundles.lua')
     -- The game calls both its Grunewald levels Grunewald Library; Fill a Pot+ tells them apart (by the
@@ -10,66 +10,61 @@ return function(S)
         local file=S.text(map[F.file])
         return stockNames[file:match('([^/]+)$')] or S.text(map[F.name])
     end
-    -- What a map holds for Fill a Pot (pots, respawns, ...): Core's catalogue keeps it while the
+    -- What a map holds for Fill a Pot (pots, respawns, ...): MapKit's catalogue keeps it while the
     -- file stays the same, counted when the game's reader reads the file or from the map as loaded.
     local KEY,TARGET='FillAPotPlus','FillAPotPlus.target'
-    -- (the cauldrons to win are the map record's, kept apart: the game reads a map file without Core
+    -- (the cauldrons to win are the map record's, kept apart: the game reads a map file without MapKit
     -- too, and then only the blocks are counted)
     local function counts(file)
-        local kept=C.catalog.kept(file,KEY)
+        local kept=K.kept(file,KEY)
         if not kept then return nil end
         local info={}
         for k,v in pairs(kept) do info[k]=v end
-        info.target=C.catalog.kept(file,TARGET)
+        info.target=K.kept(file,TARGET)
         return info
     end
-    C.map.on_read(function(file,records)
+    K.on_read(function(file,records)
         local r=records[S.codec.ID]
-        C.catalog.keep(file,TARGET,S.codec.decodeMap(r and r.data).target)
+        K.keep(file,TARGET,S.codec.decodeMap(r and r.data).target)
     end)
-    local reader='/Script/PropWitchHuntModule.ProjectVersionBlueprint:'
-    local function readMetadata(_,success,path,props,workshop,statics,lights,switches,prefabs)
-        if not success then return end
-        props,statics,prefabs=props:get(),statics:get(),prefabs:get()
+    K.on_blocks(function(file,blocks,props)
         local info={pots=0,respawns=0,classes=0}
-        local function scan(rows)
-            rows:ForEach(function(_,value)
-                local row=value:get();local bytes={}
-                row.MaterialIndices:ForEach(function(_,byte) bytes[#bytes+1]=string.char(byte:get()) end)
-                local _,records=C.map.split(table.concat(bytes))
-                local r=records and records[S.codec.ID]
-                local marker=r and S.codec.decode(r.data)
-                local name=S.text(row.PrimaryAssetId.PrimaryAssetName):gsub('_C$','')
-                local carried=false
-                for _,path in ipairs(marker and S.carriers[marker.kind] or {}) do
-                    if name==path:match('%.(.+)$'):gsub('_C$','') then carried=true end
+        for _,block in ipairs(blocks) do
+            local r=block.records[S.codec.ID]
+            local marker=r and S.codec.decode(r.data)
+            for _,path in ipairs(marker and S.carriers[marker.kind] or {}) do
+                if block.name==path:match('%.(.+)$'):gsub('_C$','') then
+                    if marker.kind==1 then info.pots=info.pots+1 elseif marker.kind==2 then info.respawns=info.respawns+1 end
+                    break
                 end
-                if not carried then return end
-                if marker.kind==1 then info.pots=info.pots+1
-                elseif marker.kind==2 then info.respawns=info.respawns+1 end
-            end)
+            end
         end
-        scan(statics)
-        prefabs:ForEach(function(_,value) scan(value:get().Structures) end)
-        local counts={}
-        props:ForEach(function(_,value)
-            local name=S.text(value:get().PrimaryAssetId.PrimaryAssetName)
-            counts[name]=(counts[name] or 0)+1
-            if name~='' and counts[name]==2 then info.classes=info.classes+1 end
-        end)
-        C.catalog.keep(S.text(path),KEY,info)
-    end
-    for _,name in ipairs({'LoadPropLayoutFromFile','LoadPropLayoutFromFileCompressed'}) do R.post(reader..name,readMetadata) end
-    local bundled,byId={},{}
-    -- Bundled maps by id or layout file; file paths compare without case or slash style.
+        local seen={}
+        for _,name in ipairs(props) do
+            seen[name]=(seen[name] or 0)+1
+            if name~='' and seen[name]==2 then info.classes=info.classes+1 end
+        end
+        K.keep(file,KEY,info)
+    end)
+    -- Bundled maps by id or layout file (made once, from bundles.lua); file paths compare without case or slash
+    -- style. A bundled map's counts are asked when it is used, not when it is registered: that is as the mod
+    -- loads, before the runtime's hooks are in, and a reading then counts no blocks (live VM2 11-21: no x/y on
+    -- any of them).
     local function key(file) return (file:gsub('\\','/'):lower()) end
-    local function bundle(file) return byId[key(file)] end
-    local manager
+    local bundled,byId={},{}
+    for _,d in ipairs(definitions) do
+        local row={file=S.dir..'bundled-maps/'..d.key..'.pl',id='FAPB:'..d.key,world=d.world,def=d,kind='bundle',
+            featured=d.world:find('/UserMaps/',1,true)~=nil}
+        bundled[#bundled+1]=row;byId[key(row.id)]=row;byId[key(row.file)]=row
+    end
+    local function fresh(row) if row then row.info=counts(row.file) end return row end
+    local function bundle(file) return fresh(byId[key(file)]) end
     local buttonClass='/Game/UserInterface/Maps/B_MapButtonData.B_MapButtonData_C'
     local function leaf(value) return value:gsub('\\','/'):match('([^/]+)$') end
-    function S.baseMap(level)
-        local result
-        C.session().gi.MapManager.MapDataByFileName:ForEach(function(_,v)
+    -- (mm: the game's map manager - the session's when not given)
+    function S.baseMap(level,mm)
+        local result,maps=nil,(mm or C.session().gi.MapManager).MapDataByFileName
+        maps:ForEach(function(_,v)
             local map=v:get();local file=S.text(map[F.file])
             if file==level or leaf(file)==leaf(level) then result=map end
         end)
@@ -77,36 +72,48 @@ return function(S)
     end
     -- The game's own Fill a Pot maps: five cauldrons, three to fill (one place).
     S.STOCK={pots=5,target=3,stock=true}
-    function S.registerBundles()
-        local gi=C.session().gi
-        local mm=gi.MapManager
-        if manager==mm:GetAddress() then return end
-        manager=mm:GetAddress();bundled={};byId={}
-        S.log('Registering %d bundled maps (loading their pictures from disk)',#definitions)
-        for _,d in ipairs(definitions) do
-            local file=S.dir..'bundled-maps/'..d.key..'.pl'
-            local id='FAPB:'..d.key
+    -- Registered whatever mode is chosen (user 11-21: only with Fill a Pot+ chosen, and Core's memory, opening the
+    -- Custom Match screen before that, did not find a remembered map of this mode - another map opened); other modes'
+    -- lists leave them out (spec.own). Their pictures are read from disk once a game.
+    local pictures={}
+    local function register(mm,gi)
+        for _,row in ipairs(bundled) do
+            local d=row.def
             local holder=S.new(buttonClass,gi)
-            holder.MapData=S.baseMap(d.world)
-            holder.MapData[F.file]=FName(id)
-            local name=d.name or S.text(holder.MapData[F.name])   -- (else the game's own name of that level)
-            holder.MapData[F.name]=FText(name)
+            holder.MapData=S.baseMap(d.world,mm)
+            holder.MapData[F.file]=FName(row.id)
+            row.name=d.name or S.text(holder.MapData[F.name])   -- (else the game's own name of that level)
+            holder.MapData[F.name]=FText(row.name)
             holder.MapData[F.objective]=true;holder.MapData[F.builtin]=false
-            holder.LayoutData[L.name]=name;holder.LayoutData[L.file]=file
+            holder.LayoutData[L.name]=row.name;holder.LayoutData[L.file]=row.file
             holder.LayoutData[L.map]=leaf(d.world);holder.LayoutData[L.type]=1
             holder.LayoutData[L.screenshot]=S.dir..'bundled-maps/'..d.preview
-            local texture=StaticFindObject('/Script/PropWitchHuntModule.Default__ImageLoader'):
-                LoadImageFromDisk(gi,holder.LayoutData[L.screenshot])
-            if R.valid(texture) then holder.MapData[F.preview]=texture else S.log('Bundled map %s: picture %s not loaded - the game\'s own picture',d.key,tostring(holder.LayoutData[L.screenshot])) end
-            if not R.valid(holder.MapData) then S.log('Bundled map %s: level %s not found',d.key,d.world) end
-            C.catalog.register(mm,id,holder.MapData,file,holder.LayoutData,holder.LayoutData[L.screenshot],R.valid(texture))
-            -- (a map of a featured level is on the Featured tab, the others on the Official one)
-            -- (its cauldrons and respawns: counted from its file like any map - audit 11-20: they were
-            -- written again in bundles.lua)
-            local row={file=file,id=id,world=d.world,name=name,def=d,info=counts(file),kind='bundle',featured=d.world:find('/UserMaps/',1,true)~=nil}
-            bundled[#bundled+1]=row;byId[key(id)]=row;byId[key(file)]=row
+            if not R.valid(pictures[d.key]) then
+                pictures[d.key]=StaticFindObject('/Script/PropWitchHuntModule.Default__ImageLoader'):LoadImageFromDisk(gi,holder.LayoutData[L.screenshot])
+                if not R.valid(pictures[d.key]) then S.log('Bundled map %s: picture %s not loaded - the game\'s own picture',d.key,tostring(holder.LayoutData[L.screenshot])) end
+            end
+            local texture=R.valid(pictures[d.key])
+            if texture then holder.MapData[F.preview]=texture end
+            -- (a map of a featured level is on the Featured tab, the others on the Official one; its cauldrons and
+            -- respawns: counted from its file like any map - audit 11-20: they were written again in bundles.lua)
+            K.register(mm,row.id,holder.MapData,row.file,holder.LayoutData,holder.LayoutData[L.screenshot],texture)
         end
+        C.state('FillAPotPlus','Bundled maps',('%d in the game\'s map lists'):format(#bundled))
     end
+    -- In the game's tables when it makes them (its map manager's Initialize) and each time it reads its saved maps
+    -- again (SetLayoutDataByFileName empties its table of layouts first) - one trigger (review 11-22: registered
+    -- from eight places, the pictures read from disk again each time).
+    R.post(S.path(S.MATCH,'B_MapManager','Initialize'),register)
+    R.post(S.path(S.MATCH,'B_MapManager','SetLayoutDataByFileName'),function(mm)
+        -- (the game instance Core knows: none yet only while the game makes its map manager - its Initialize then)
+        local gi=R.valid(C.session().gi)
+        if gi then register(mm,gi) end
+    end)
+    -- (the game's map manager is often made before the mods load: registered now as well - live VM2 11-21 none were
+    -- at start; when it is not made yet, its Initialize registers them)
+    local gi=R.valid(C.session().gi)
+    local mm=gi and R.valid(gi.MapManager)
+    if mm then register(mm,gi) end
     function S.mapData(row)
         return C.session().gi.MapManager.MapDataByFileName:Find(row.id or row.file):get()
     end
@@ -139,16 +146,17 @@ return function(S)
         return holder.MapData
     end
     function S.layoutData(row)
-        S.registerBundles()
         return C.session().gi.MapManager.LayoutDataByFileName:Find(row.file):get()
     end
     function S.playable(info)
         return not info or (info.pots>=3 and info.respawns>0 and info.classes>=info.pots+1)
     end
     function S.catalogue()
-        S.registerBundles()
         local pools={vanilla={},official={},featured={},custom={}}
-        for _,row in ipairs(bundled) do table.insert(row.featured and pools.featured or pools.official,row) end
+        -- (a map missing modules on this machine is never offered or picked at random - user 11-21)
+        for _,row in ipairs(bundled) do
+            if #K.missing(row.file)==0 then table.insert(row.featured and pools.featured or pools.official,fresh(row)) end
+        end
         local mm=C.session().gi.MapManager
         local seen={}
         for _,key in ipairs({'SmallMapList','BigMapList','QuickmatchMapList'}) do
@@ -164,7 +172,7 @@ return function(S)
             local layout=v:get();local file=S.text(k:get())
             local ownFile=S.text(layout[L.file])
             if not ownFile:find('[\\/]') and file:find('[\\/]') then layout[L.file]=file end
-            if not bundle(file) and S.playable(counts(file)) and C.catalog.allowed(file,function(id) return id==S.codec.ID end) then
+            if not bundle(file) and K.verdict(file,{mode=S.codec.ID})=='plays' then
                 pools.custom[#pools.custom+1]={file=file,name=S.text(layout[L.name]),kind='custom',info=counts(file)}
             end
         end)
@@ -182,21 +190,12 @@ return function(S)
         return {file=file,name=S.stockName(options.MapData),kind='stock',info=S.STOCK}
     end
     function S.selectMap(options,row)
-        if row.kind=='stock' then C.catalog.choose(options,S.mapData(row))
+        if row.kind=='stock' then K.choose(options,S.mapData(row))
         else
             local layout=S.layoutData(row)
-            C.catalog.choose(options,S.baseMap(row.world or S.text(layout[L.map])),layout)
+            K.choose(options,S.baseMap(row.world or S.text(layout[L.map])),layout)
         end
     end
-    local function bundleEntry(_,gi)
-        if R.valid(gi) and S.selected(gi.NextMatchOptions) then S.registerBundles() end
-    end
-    R.post(S.path(S.MATCH,'B_MapManager','Initialize'),bundleEntry)
-    R.post(S.path(S.MATCH,'B_MapManager','SetLayoutDataByFileName'),function(mm)
-        manager=nil
-        if not S.selected(C.session().gi.NextMatchOptions) then return end
-        S.registerBundles()
-    end)
     local quantities={}
     local function describe(info)
         local label=S.calc.quantity(info)
@@ -205,12 +204,12 @@ return function(S)
     end
     local function card(w,row,current)
         local layout=row.kind=='stock' and S.asset(buttonClass):GetCDO().LayoutData or S.layoutData(row)
-        local data=C.catalog.card(w,S.mapData(row),layout,current)
+        local data=K.card(w,S.mapData(row),layout,current)
         quantities[data:GetAddress()]=row.info and describe(row.info) or nil
         return data
     end
     -- Core builds this mode's Custom Maps tab; Fill a Pot+ says which maps play and labels them.
-    local spec=C.map.spec(S.codec.ID)
+    local spec=K.spec(S.codec.ID)
     spec.custom_maps=true
     function spec.playable(file) return S.playable(counts(file)) end
     -- The modpack's maps are on the Official Maps tab.
@@ -227,24 +226,33 @@ return function(S)
         local function add(item,selected) out[#out+1]={item=item,on=selected,ok=true} end
         -- The Featured tab: the modpack's maps of featured levels only.
         local featuredTab=w.CurrentMapCategory==2
+        -- In the game's order (user 11-21): each map of the mode's own right after the game's map of its level; those
+        -- of a level the game's list does not have (Grunewald Library: only this mode's) at the end, before Random.
+        local mine={}
+        for _,row in ipairs(bundled) do
+            if row.featured==featuredTab then local level=leaf(row.world);mine[level]=mine[level] or {};table.insert(mine[level],row) end
+        end
+        local function addMine(level)
+            for _,row in ipairs(mine[level] or {}) do
+                local selected=row.file==current or row.id==current
+                add(card(w,fresh(row),selected),selected)
+            end
+            mine[level]=nil
+        end
         for _,row in ipairs(featuredTab and {} or rows) do
             local file=S.text(row.item.MapData[F.file])
             if file~='RandomMapCycle' and not bundle(file) then
                 if row.item.MapData[F.objective] then quantities[row.item:GetAddress()]=describe(S.STOCK) end
                 row.item.MapData[F.name]=FText(S.stockName(row.item.MapData))
                 add(row.item,file==current)
+                addMine(leaf(file))
             end
         end
-        for _,row in ipairs(bundled) do
-            if row.featured==featuredTab then
-                local selected=row.file==current or row.id==current
-                add(card(w,row,selected),selected)
-            end
-        end
+        for _,row in ipairs(bundled) do addMine(leaf(row.world)) end
         if w.MenuState==0 and not featuredTab then
             local random=S.new(buttonClass,C.session().gi)
             random.MapData=C.session().gi.MapManager.RandomMapCycle;random.MapData[F.objective]=true
-            local data=C.catalog.card(w,random.MapData,S.asset(buttonClass):GetCDO().LayoutData,current=='RandomMapCycle')
+            local data=K.card(w,random.MapData,S.asset(buttonClass):GetCDO().LayoutData,current=='RandomMapCycle')
             quantities[data:GetAddress()]={label='',details=''}
             add(data,current=='RandomMapCycle')
         end
@@ -289,12 +297,11 @@ return function(S)
         if plus then return end
         local picked=options.CustomMapSelected and bundle(S.text(options.LayoutData[L.file]))
         local row=bundle(S.text(options.MapData[F.file]))
-        if picked then C.catalog.choose(options,S.baseMap(picked.world))
-        elseif row then C.catalog.choose(options,S.baseMap(row.world),options.CustomMapSelected and options.LayoutData or nil) end
+        if picked then K.choose(options,S.baseMap(picked.world))
+        elseif row then K.choose(options,S.baseMap(row.world),options.CustomMapSelected and options.LayoutData or nil) end
     end
     R.post(S.path(S.MATCH,'B_MapManager','GetSpecificMapOrCustomMapFromFileName'),function(mm,file,foundMap,foundLayout,map,layout)
         if not S.selected(C.session().gi.NextMatchOptions) then C.state('FillAPotPlus','Bundled map lookup','left to the game - another mode is chosen');return end
-        S.registerBundles()
         local row=bundle(S.text(file))
         if row then
             foundMap:set(false);foundLayout:set(true);map:set(S.baseMap(row.world));layout:set(S.layoutData(row))
@@ -302,7 +309,6 @@ return function(S)
     end)
     R.post(S.path(S.MATCH,'B_MapManager','UpdateNextMapFromCustomMapCycle'),function(mm,options)
         if not R.valid(options) or not S.selected(options) then return end
-        S.registerBundles()
         local row=bundle(S.text(options.MapData[F.file]))
         if options.CustomMapSelected then row=bundle(S.text(options.LayoutData[L.file])) end
         if row then S.selectMap(options,row) end
@@ -310,7 +316,6 @@ return function(S)
     R.pre(S.path(S.CORE,'B_GameInstance','OpenMatchByOptions'),function(gi)
         if not R.valid(gi) then return end
         if not S.selected(gi.UsedMatchOptions) or not S.host() then return end
-        S.registerBundles()
         local options=gi.UsedMatchOptions
         -- A picked layout decides; MapData can still name an earlier pick (user 11-04).
         local row
@@ -322,7 +327,7 @@ return function(S)
             row=candidates[math.random(#candidates)]
         end
         S.log('Opening the match map: %s',row and tostring(row.name or row.file) or 'the game\'s own choice')
-        if row then S.selectMap(options,row);C.catalog.opening(gi,options) end
+        if row then S.selectMap(options,row);K.opening(gi,options) end
     end)
     local function observe(info)
         local markers=S.markers();local pots,starts=0,0
@@ -331,11 +336,11 @@ return function(S)
         end
         local classes=0
         for _,group in pairs(S.propGroups(S.categories())) do if #group.props>=2 then classes=classes+1 end end
-        C.catalog.keep(info.layout_id,KEY,{pots=pots,respawns=starts,classes=classes})
-        C.catalog.keep(info.layout_id,TARGET,S.map.target)
+        K.keep(info.layout_id,KEY,{pots=pots,respawns=starts,classes=classes})
+        K.keep(info.layout_id,TARGET,S.map.target)
     end
     S.onModeHost.on('layout_saved',observe);S.onModeHost.on('layout_loaded',observe)
-    R.on('world_end',function() manager=nil;bundled={};byId={};quantities={} end)
+    R.on('world_end',function() quantities={} end)
     -- Map cycles: the game hides its Create Map Cycle button in Fill a Pot. In Fill a Pot+ a button
     -- of the same class and caption stands in its place and calls the game's own click.
     local LIST='/Game/UserInterface/Maps/WB_MapList.WB_MapList_C:'

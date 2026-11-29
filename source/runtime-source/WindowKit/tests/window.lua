@@ -1,18 +1,20 @@
 FindAllOf=FindAllOf or function() return {} end   -- (no game borders here: the plain outline)
+local game=dofile('review-tests/reflection/game.lua')
 FName=function(v) return v end
 FText=FText or function(t) return t end
 -- Compact windows: the corner button where available, opening at the right edge, dragging by
 -- holding the left button on the title, closing, and the input mode while a window is open.
 local frames,input,wheel,held={},nil,nil,false
 local rects={}
+local hooks,viewport={},{}   -- (the game functions hooked; the widgets put on the viewport)
 local R={log=function() end,codes={LEFT_MOUSE=1,RIGHT_MOUSE=2,SHIFT=16,CTRL=17,ALT=18,ENTER=13,ESCAPE=27,DELETE=46},valid=function(v) if v~=nil and not v.gone then return v end end,
     next_frame=function(fn) frames[#frames+1]=fn;return function() end end,
-    native={load_asset=function(path) return path end,on_input=function(fn) input=fn end,
+    asset = function(path) return path end, native={on_input=function(fn) input=fn end,
         key_down=function(code) assert(code==1);return held end,
         -- Where each window's box is on screen (none is under the mouse unless a check says so).
         widget_rect=function(w) return rects[w] or {left=-1,top=-1,right=-1,bottom=-1} end,
         intercept=function(path,fn) wheel=fn;return function() wheel=nil end end},
-    on=function() end,saves=0}
+    on=function() end,saves=0,post=function(path,fn) hooks[path]=fn end}
 dofile('candidate/runtime-source/Core/tests/lib/mods.lua')(R)
 R.test_owner='WindowKit'
 local stored={}
@@ -20,65 +22,107 @@ local stored={}
 function R.settings(pkg,defaults) stored[pkg]=stored[pkg] or defaults;return stored[pkg] end
 function R.save_settings() R.saves=R.saves+1 end
 local function frame() local fns=frames;frames={};for _,fn in ipairs(fns) do fn() end end
+-- A widget of the game by its kind: what each class of it has (game.stub fails on what it has not).
+local HOST='/Game/UserInterface/Information/WB_EarlyVersionWatermark.WB_EarlyVersionWatermark_C'
+local BUTTON='/Game/UserInterface/UIElements/WB_BaseButton.WB_BaseButton_C'
+local members={
+    base=function(w)
+        function w:SetVisibility(v) self.visibility=v end
+        function w:RemoveFromParent() self.gone=true end
+        function w:SetRenderTransformPivot(v) self.pivot=v end
+        function w:SetRenderScale(v) self.scale=v end
+        function w:SetRenderTransformAngle(v) self.angle=v end
+        function w:ForceLayoutPrepass() self.measured=true end
+        function w:GetDesiredSize() assert(self.measured,'measured before use');return {X=300,Y=self.heightFn and self.heightFn() or 200} end
+        function w:SetToolTipText(v) self.tip=v end
+        function w:IsHovered() return self.hovered end
+        function w:IsVisible() return true end
+        function w:GetParent() return nil end
+    end,
+    panel=function(w)
+        function w:AddChild(c) self.children[#self.children+1]=c;return c end
+        function w:ClearChildren() self.children={} end
+    end,
+    content=function(w) function w:SetContent(c) self.content=c end end,
+    host=function(w) function w:AddToViewport(z) self.z=z;viewport[#viewport+1]=self end end,
+    sizebox=function(w)
+        function w:SetWidthOverride(v) self.width=v end
+        function w:SetHeightOverride(v) self.height=v end
+        function w:SetMaxDesiredHeight(v) self.max_height=v end
+    end,
+    border=function(w)
+        function w:SetBrushColor(v) self.colour=v end
+        function w:SetBrushFromTexture(t) self.texture=t end
+        function w:SetPadding() end
+    end,
+    image=function(w)
+        function w:SetBrushFromTexture(t) self.texture=t end
+        function w:SetOpacity(v) self.opacity=v end
+        function w:SetColorAndOpacity(v) self.tint=v end
+    end,
+    text=function(w)
+        function w:SetOpacity(v) self.opacity=v end
+        function w:SetColorAndOpacity(v) self.tint=v end
+    end,
+    button=function(w)
+        w.WidgetStyle={}
+        function w:SetBackgroundColor(v) self.background=v end
+        function w:SetColorAndOpacity(v) self.tint=v end
+    end,
+    scrollbox=function(w) w.WidgetStyle={} end,
+    scalebox=function(w)
+        function w:SetStretch(v) self.stretch=v end
+        function w:SetUserSpecifiedScale(v) self.user_scale=v end
+    end,
+    canvas=function(w)
+        function w:AddChildToCanvas(c)
+            local slot={child=c}
+            function slot:SetAnchors(v) self.anchors=v end
+            function slot:SetAlignment(v) self.alignment=v end
+            function slot:SetAutoSize() end
+            function slot:SetPosition(v) self.position={X=v.X,Y=v.Y} end
+            function slot:GetPosition() return self.position end
+            function slot:SetOffsets(v) self.offsets=v end
+            function slot:SetZOrder(v) self.z=v end
+            return game.stub('/Script/UMG.CanvasPanelSlot',slot)
+        end
+    end,
+}
+local kinds={
+    host={HOST,'base','host'},canvas={'/Script/UMG.CanvasPanel','base','panel','canvas'},
+    SizeBox={'/Script/UMG.SizeBox','base','panel','content','sizebox'},Image={'/Script/UMG.Image','base','image'},
+    VerticalBox={'/Script/UMG.VerticalBox','base','panel'},HorizontalBox={'/Script/UMG.HorizontalBox','base','panel'},
+    Button={'/Script/UMG.Button','base','panel','content','button'},Border={'/Script/UMG.Border','base','panel','content','border'},
+    ScrollBox={'/Script/UMG.ScrollBox','base','panel','scrollbox'},TextBlock={'/Script/UMG.TextBlock','base','text'},
+    ScaleBox={'/Script/UMG.ScaleBox','base','panel','content','scalebox'},
+    -- (what the mods' UI kit hands out: the game's own button, text, row and check box widgets)
+    button={BUTTON,'base'},text={'/Script/UMG.TextBlock','base','text'},flow={'/Script/UMG.HorizontalBox','base','panel'},
+    checkbox={'/Script/UMG.CheckBox','base'},
+}
 local function widget(kind)
+    local spec=assert(kinds[kind],'a widget kind the test does not know: '..tostring(kind))
     local w={kind=kind,children={}}
-    function w:SetContent(c) self.content=c end
-    function w:AddChild(c) self.children[#self.children+1]=c;return c end
-    function w:ClearChildren() self.children={} end
-    function w:SetVisibility(v) self.visibility=v end
-    function w:AddToViewport(z) self.z=z end
-    function w:RemoveFromParent() self.gone=true end
-    function w:SetWidthOverride(v) self.width=v end
-    function w:SetRenderTransformPivot(v) self.pivot=v end
-    function w:SetRenderScale(v) self.scale=v end
-    function w:SetRenderTransformAngle(v) self.angle=v end
-    function w:SetBrushColor(v) self.colour=v end
-    function w:SetPadding() end
-    function w:SetStretch(v) self.stretch=v end
-    function w:SetUserSpecifiedScale(v) self.user_scale=v end
-    function w:SetBrushFromTexture(t) self.texture=t end
-    function w:ForceLayoutPrepass() self.measured=true end
-    function w:GetDesiredSize() assert(self.measured,'measured before use');return {X=300,Y=self.heightFn and self.heightFn() or 200} end
-    function w:SetHeightOverride(v) self.height=v end
-    function w:SetMaxDesiredHeight(v) self.max_height=v end
-    function w:SetOpacity(v) self.opacity=v end
-    function w:SetToolTipText(v) self.tip=v end
-    function w:SetColorAndOpacity(v) self.tint=v end
-    function w:IsHovered() return self.hovered end
-    function w:IsVisible() return true end
-    function w:GetParent() return nil end
-    function w:SetBackgroundColor(v) self.background=v end
-    w.WidgetStyle={}
-    function w:AddChildToCanvas(c)
-        local slot={child=c}
-        function slot:SetAnchors(v) self.anchors=v end
-        function slot:SetAlignment(v) self.alignment=v end
-        function slot:SetAutoSize() end
-        function slot:SetPosition(v) self.position={X=v.X,Y=v.Y} end
-        function slot:GetPosition() return self.position end
-        function slot:SetOffsets(v) self.offsets=v end
-        function slot:SetZOrder(v) self.z=v end
-        return slot
-    end
-    return w
+    for i=2,#spec do members[spec[i]](w) end
+    return game.stub(spec[1],w)
 end
-local player={bShowMouseCursor=false}
+local CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
+local player=game.stub(CREATIVE_PC,{bShowMouseCursor=false})
 local session={pc=player}
-local C={state=function() end,session=function() return session end}
+local C={state=function() end,session=function() return session end,HOST_WIDGET='host'}
 function C.on_session(fn) C.changed=fn end
 local mouse={X=0,Y=0}
 local clock=0
 local modes={}
 local objects={
-    ['/Script/UMG.Default__WidgetBlueprintLibrary']={
-        Create=function() local h=widget('host');h.WidgetTree={RootWidget=widget('canvas'),host=h};return h end,
-        SetInputMode_GameAndUIEx=function() modes[#modes+1]='game and ui' end},
-    ['/Script/Engine.Default__GameplayStatics']={GetRealTimeSeconds=function() return clock end},
-    ['/Script/UMG.Default__WidgetLayoutLibrary']={
+    ['/Script/UMG.Default__WidgetBlueprintLibrary']=game.stub('/Script/UMG.WidgetBlueprintLibrary',{
+        Create=function() local h=widget('host');h.WidgetTree=game.stub('/Script/UMG.WidgetTree',{RootWidget=widget('canvas'),host=h});return h end,
+        SetInputMode_GameAndUIEx=function() modes[#modes+1]='game and ui' end}),
+    ['/Script/Engine.Default__GameplayStatics']=game.stub('/Script/Engine.GameplayStatics',{GetRealTimeSeconds=function() return clock end}),
+    ['/Script/UMG.Default__WidgetLayoutLibrary']=game.stub('/Script/UMG.WidgetLayoutLibrary',{
         GetMousePositionOnViewport=function() return {X=mouse.X,Y=mouse.Y} end,
-        GetViewportSize=function() return {X=1920,Y=1080} end,GetViewportScale=function() return 1 end},
+        GetViewportSize=function() return {X=1920,Y=1080} end,GetViewportScale=function() return 1 end}),
 }
-StaticConstructObject=function(class,tree) local c=widget(class);c.host=tree and tree.host;return c end
+StaticConstructObject=function(class,tree) local c=widget(class:match('%.(%w+)$'));c.host=tree and tree.host;return c end
 local states={}
 local I={object=function(path) return objects[path] or path end,state=function(w) states[w]=states[w] or {};return states[w] end,
     owner=function(p) return states[p.host] end,numbers={},check_fields=function() end,own=function() end,
@@ -86,24 +130,23 @@ local I={object=function(path) return objects[path] or path end,state=function(w
     native=function(parent,kind)
         local c=widget(kind);c.host=parent.host;parent:AddChild(c)
         local function nop() end
-        c.Slot={SetSize=nop,SetVerticalAlignment=nop,SetHorizontalAlignment=nop,SetPadding=nop}
+        c.Slot=game.stub({'/Script/UMG.VerticalBoxSlot','/Script/UMG.HorizontalBoxSlot','/Script/UMG.SizeBoxSlot'},
+            {SetSize=nop,SetVerticalAlignment=nop,SetHorizontalAlignment=nop,SetPadding=nop})
         return c
     end,
-    snapshot=function() return {} end,id=function(w) return w end,path=function(a,e) return a..':'..e end,hold=function(s) return s end,release=function() modes[#modes+1]='restored' end}
+    snapshot=function() return {} end,id=function(w) return w end,path=function(a,e) return a..':'..e end,resets={},hold=function(s) return s end,release=function() modes[#modes+1]='restored' end}
 I.scroll_box=function(parent) return I.native(parent,'ScrollBox') end   -- (UIKit's: a scroll box with the game's bars)
 local buttons={}
 local U={}
 function U.button(parent,o)
-    local b=widget('button');b.o=o;b.Slot={SetSize=function() end}
-    b.Slot.SetVerticalAlignment=function() end;b.Slot.SetPadding=function() end
-    b.MyButton={SetBackgroundColor=function(_,c) b.tint=c end,SetContent=function(_,c) b.content=c end}
-    function b:IsHovered() return self.hovered end
-    function b:IsVisible() return true end
-    function b:GetParent() return nil end
+    local b=widget('button');b.o=o
+    b.Slot=game.stub({'/Script/UMG.VerticalBoxSlot','/Script/UMG.HorizontalBoxSlot'},{SetSize=function() end,
+        SetVerticalAlignment=function() end,SetPadding=function() end})
+    b.MyButton=game.stub('/Script/UMG.Button',{SetBackgroundColor=function(_,c) b.tint=c end,SetContent=function(_,c) b.content=c end})
     buttons[o.label]=b
     return b,function(text) b.caption=text end
 end
-function U.text(_,o) local t=widget('text');t.text=o.text;t.Slot={SetHorizontalAlignment=function() end,SetPadding=function() end};return t end
+function U.text(_,o) local t=widget('text');t.text=o.text;t.Slot=game.stub({'/Script/UMG.VerticalBoxSlot','/Script/UMG.HorizontalBoxSlot'},{SetHorizontalAlignment=function() end,SetPadding=function() end});return t end
 function U.flow(p) local f=widget('flow');f.host=p.host;return f end
 function U.fill(w) return w end
 local options
@@ -112,10 +155,11 @@ local W={button=U.button,numbers={},check_fields=function() end,ARROW='arrow'}
 W.icon=function(parent,o) local b=U.button(parent,{label=o.tooltip});b.lit=o.active;return b end   -- (controls.lua's game icon button)
 R.call=R.call or function(f,...) return f(...) end
 dofile('candidate/runtime-source/UIKit/mouse.lua')(R,C,U,I)   -- (the mods' one mouse service)
-C.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
+C.CREATIVE_PC=CREATIVE_PC
 dofile('candidate/runtime-source/WindowKit/looks.lua')(R,C,U,I,W)   -- (W.bare: the frame's small buttons)
 W.tile=function(parent,o) local b=U.button(parent,{label=o.tooltip});b.lit=o.active;return b end   -- (a lit frame button: looks.lua's tile)
 W.icons='icons/';R.picture=R.picture or function(f) return {file=f} end
+dofile('candidate/runtime-source/UIKit/overlay.lua')(R,C,U,I)   -- (the mods' layer, under the game's menus)
 dofile('candidate/runtime-source/WindowKit/window.lua')(R,C,U,I,W)
 -- Presses in this test are a second apart unless a check sets the clock.
 local raw_input=input
@@ -195,7 +239,7 @@ w.lock(false)
 local scaleBefore=w.scale
 title=buttons['Hide objects'];title.hovered=true;input(1)
 assert(W.carried()==w and wheel,'the wheel is taken while windows are open')
-local spinning={GetInputAnalogKeyState=function(_,key) assert(key.KeyName=='MouseWheelAxis');return 1 end}
+local spinning=game.stub('/Script/Engine.PlayerController',{GetInputAnalogKeyState=function(_,key) assert(key.KeyName=='MouseWheelAxis');return 1 end})
 assert(wheel(spinning)==true and w.scale>scaleBefore and w.slot.child.user_scale==w.scale,'the wheel scales the window and does not reach the game')
 assert(other.scale==1,'other windows keep their size')
 release();assert(W.carried()~=w and wheel(spinning)==false,'after letting go the wheel goes to the game')
@@ -204,6 +248,7 @@ local field={value=4,hovered=true};function field:IsHovered() return self.hovere
 function field:GetValue() return self.value end;function field:SetValue(v) self.value=v end
 -- (the field's own step and range, as the spin box holds them)
 function field:GetDelta() return 2 end;function field:GetMinValue() return -1e30 end;function field:GetMaxValue() return 5 end
+game.stub('/Script/UMG.SpinBox',field)
 W.numbers[field]=true
 assert(wheel(spinning)==true and field.value==5,'the wheel steps the number under the mouse, up to its max')
 field.hovered=false;assert(wheel(spinning)==false and field.value==5,'a number not under the mouse stays');W.numbers[field]=nil
@@ -348,6 +393,35 @@ do
     t1.close();assert(W.focused()==nil,'a window closing gives its focus up')
     t1.open();assert(W.focused()==t1,'left focused, it opens again focused')
     t1.close();t2.close();plain.close()
+end
+-- The game's menus are over the mods' windows (user 22.11: windows stood over the pause menu and its question):
+-- the windows and the corner buttons are on one layer of the screen, hidden while the game shows a menu over play.
+do
+    assert(#viewport==1 and viewport[1].z==880,'every window and corner button is on the one mods\' layer')
+    local layer=viewport[1]
+    local screens={}
+    local menus=game.stub('/Game/Blueprints/UserInterface/B_MenuUIManager.B_MenuUIManager_C',{IsMessageDialogOpen=false})
+    session.gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{
+        IngameUIManager=game.stub('/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C',{OpenedWidgets=screens}),MenuUIManager=menus})
+    local t=W.window{title='Over',icon='Over',available=function() return true end,build=function() end}
+    C.changed(session);frame();t.open()
+    local DEPTH='ZOrder_9_DDCF9F12404EF3AB8CA66A843D23A1CC'
+    local function open(depth) local s={[DEPTH]=depth};table.insert(screens,1,s);hooks['B_IngameUIManager:OpenScreen']();return s end
+    local function close(s) for i,x in ipairs(screens) do if x==s then table.remove(screens,i) end end;hooks['B_IngameUIManager:CloseScreen']() end
+    open(0)
+    assert(layer.visibility==4 and #viewport==1,'a play screen of the game (Creative\'s palette, depth 0) leaves the windows shown')
+    local pause=open(1)
+    assert(layer.visibility==1 and t.shown() and buttons.Over,'the pause menu hides the windows and their buttons; they stay open')
+    local question=open(6)
+    close(pause);assert(layer.visibility==1,'while a question of the game is still open they stay hidden')
+    close(question);assert(layer.visibility==4,'the last menu closed: back')
+    menus.IsMessageDialogOpen=true;hooks['B_MenuUIManager:ShowDialog']()
+    assert(layer.visibility==1,'a message of the game hides them too')
+    menus.IsMessageDialogOpen=false;hooks['B_MenuUIManager:CloseDialog']()
+    assert(layer.visibility==4,'and it closing gives them back')
+    open(2);for i=#screens,1,-1 do screens[i]=nil end;hooks['B_IngameUIManager:CloseAllScreens']()
+    assert(layer.visibility==4,'all the game\'s screens closed at once: back')
+    t.close();session.gi=nil
 end
 -- An anchored window is not closed by its owner closing (general: pages out of a tool window, tested above); a
 -- fixed window stacks under the others like a locked one.

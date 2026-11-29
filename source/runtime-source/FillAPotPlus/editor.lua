@@ -15,7 +15,7 @@ return function(S)
                 function(value) S.setMap('target',value) end,'number')
         end,
         fields=function(P)
-            local first,selected,host=P.first,P.selected,P.host
+            local first,selected=P.first,P.selected
             P.number(P.content,'down','Rune depth below',0,2000,1,' UU');P.number(P.content,'up','Rune height above',0,2000,1,' UU')
             local pots=pots()
             local groups=S.propGroups();local sorted={}
@@ -48,7 +48,7 @@ return function(S)
                         if count==64 then S.log('Exclude refused: 64 prop kinds already excluded');U.message('Excluded props','Choose up to 64 prop kinds.');return end
                     end
                     first.excluded[group.path]=not first.excluded[group.path] or nil
-                    S.MM.stamp(selected[1].actor,first);P.sync()
+                    S.MM.set(selected[1].actor,first);P.sync()
                 end)
                 typeRows[i]={row=row,label=label,button=toggle}
             end
@@ -64,18 +64,18 @@ return function(S)
                     local group=sorted[(page-1)*4+i];row.row:SetVisibility(group and 0 or 1)
                     if group then
                         local distance=math.huge
-                        for _,prop in ipairs(group.props) do distance=math.min(distance,S.distance(selected[1].actor:K2_GetActorLocation(),prop.position)^.5) end
+                        for _,prop in ipairs(group.props) do distance=math.min(distance,S.distance2(selected[1].actor:K2_GetActorLocation(),prop.position)^.5) end
                         local excluded=first.excluded[group.path]==true
                         row.label:SetText(FText((group.path:match('%.(.+)$') or group.name)..'\n'..#group.props..' copies; nearest '..string.format('%.0f UU',distance)..'; '
                             ..(excluded and 'excluded' or eligible[group.path] and 'eligible' or 'ineligible')))
                         row.label:SetToolTipText(FText(group.path..'\n'..group.name))
                         row.button.LabelText=FText(excluded and 'Include' or 'Exclude');row.button.Label:SetText(row.button.LabelText)
-                        row.button:SetIsEnabled(host and (excluded or eligible[group.path]==true))
+                        row.button:SetIsEnabled(excluded or eligible[group.path]==true)
                     end
                 end
                 local pages=math.max(1,math.ceil(#sorted/4))
                 status:SetText(FText('Page '..page..'/'..pages..' · '..#sorted..' types'))
-                previous:SetIsEnabled(host and page>1);nextButton:SetIsEnabled(host and page<pages)
+                previous:SetIsEnabled(page>1);nextButton:SetIsEnabled(page<pages)
             end
             P.repaint(paintTypes)
         end}
@@ -86,19 +86,20 @@ return function(S)
         look=function(actor,info,L)
             local key=actor:GetAddress()
             if radii[key] then radii[key]:SetSphereRadius(info.radius,false) end
-            L.mesh('/Game/ObjectiveModeContent/SM_Cauldron01.SM_Cauldron01',{X=1.2,Y=1.2,Z=1.2})
-            L.mesh('/Game/ObjectiveModeContent/SM_CauldronFluid.SM_CauldronFluid')
+            -- (all of it is the cauldron as seen in play: kept in the markers' 'objects' view, L.real)
+            L.real(L.mesh('/Game/ObjectiveModeContent/SM_Cauldron01.SM_Cauldron01',{X=1.2,Y=1.2,Z=1.2}))
+            L.real(L.mesh('/Game/ObjectiveModeContent/SM_CauldronFluid.SM_CauldronFluid'))
             -- (the game's stretch, 2.2, for the top; down to the runes' depth: S.rays)
-            S.rays(L.mesh('/Game/ObjectiveModeContent/SM_PotRuneRays.SM_PotRuneRays',{X=1.28,Y=1.28,Z=2.2}),S.RAYS_HIGH*2.2,info.down)
+            S.rays(L.real(L.mesh('/Game/ObjectiveModeContent/SM_PotRuneRays.SM_PotRuneRays',{X=1.28,Y=1.28,Z=2.2})),S.RAYS_HIGH*2.2,info.down)
             -- (the cauldron's sign on the screen, in its colour, as in a match)
-            L.icon('/Game/ObjectiveModeContent/T_ObjectiveFillStatusActive.T_ObjectiveFillStatusActive',info.colour,90,64)
+            L.real(L.icon('/Game/ObjectiveModeContent/T_ObjectiveFillStatusActive.T_ObjectiveFillStatusActive',info.colour,90,64))
             -- (the runes' box as in a match: from the depth below to the height above - user 11-20, it was
             -- centred on the cauldron, so Rune depth below 0 still drew 16 cm under it, through a roof)
             local at=actor:K2_GetActorLocation()
-            local decal=L.part('DecalComponent',{X=at.X,Y=at.Y,Z=at.Z+(info.up-info.down)/2},nil,nil,-90)
+            local decal=L.real(L.part('DecalComponent',{X=at.X,Y=at.Y,Z=at.Z+(info.up-info.down)/2},nil,nil,-90))
             decal.DecalSize={X=(info.down+info.up)/2,Y=256,Z=256}
             L.asset('/Game/ObjectiveModeContent/M_CauldronDecal.M_CauldronDecal',function(value)
-                R.packages.EffectKit.decal(decal,value,info.colour,{scalars={Fill=1}})
+                R.packages.WorldKit.decal(decal,value,info.colour,{scalars={Fill=1}})
             end)
         end})
     MM.kind({name=2,code=2,record=S.codec.ID,carriers=S.carriers[2],title=S.names[2],

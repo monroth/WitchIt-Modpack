@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local dir='candidate/runtime-source/FillAPotPlus/'
 local hooks,events,objects={},{},{}
 local function path(folder,name,event) return folder..name..'.'..name..'_C'..(event and ':'..event or '') end
@@ -16,8 +17,27 @@ local function slot()
     return {SetSize=function(self,v) self.size=v end,SetPadding=function(self,v) self.padding=v end,
         SetVerticalAlignment=function(self,v) self.vertical=v end,SetHorizontalAlignment=function(self,v) self.horizontal=v end}
 end
-local function node(kind)
-    local w={kind=kind,children={},Font={Size=20},Brush={ImageSize={X=60,Y=60}},bVisible=true}
+-- (the game's classes a test node stands for: its widgets of every kind the panel code touches, the components the
+-- markers add to their blocks, and its plain objects)
+local BLOCK='/Game/Blueprints/StaticProps/Placeable/BP_PlaceableStaticProp.BP_PlaceableStaticProp_C'
+local WIDGET={'/Script/UMG.Widget','/Script/UMG.PanelWidget','/Script/UMG.GridPanel','/Script/UMG.VerticalBox','/Script/UMG.HorizontalBox',
+ '/Script/UMG.SizeBox','/Script/UMG.ScaleBox','/Script/UMG.TextBlock','/Script/UMG.Image','/Script/UMG.Button','/Script/UMG.Slider',
+ '/Script/UMG.EditableTextBox','/Script/UMG.CanvasPanel','/Script/UMG.CheckBox',
+ '/Game/UserInterface/UIElements/WB_SliderWithEditableLabel.WB_SliderWithEditableLabel_C','/Game/UserInterface/UIElements/WB_TabButton.WB_TabButton_C',
+ '/Game/UserInterface/UIElements/WB_CheckBoxWithLabel.WB_CheckBoxWithLabel_C','/Game/UserInterface/UIElements/WB_ComboBoxWithLabel.WB_ComboBoxWithLabel_C',
+ '/Game/UserInterface/UIElements/WB_GridButton.WB_GridButton_C',
+ '/Game/UserInterface/UIElements/MenuTileView/WB_TileViewButton.WB_TileViewButton_C',
+ '/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/TileAndListviews/WB_LightColorButton.WB_LightColorButton_C',
+ '/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_LightColorTab.WB_LightColorTab_C',
+ '/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_WorldSettingsTab.WB_WorldSettingsTab_C',
+ '/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_TargetActorDisplay.WB_TargetActorDisplay_C',
+ '/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C'}
+local COMPONENT={'/Script/Engine.SphereComponent','/Script/UMG.WidgetComponent','/Script/Engine.DecalComponent',
+ '/Script/Engine.StaticMeshComponent','/Script/Engine.BoxComponent','/Script/Engine.TextRenderComponent','/Script/Engine.SceneComponent'}
+local OBJECT='/Script/CoreUObject.Object'
+-- (an object of the game: its address, name, outer and class test)
+local function plain(kind)
+    local w={kind=kind,children={}}
     objects[#objects+1]=w;w.id=#objects
     function w:GetAddress() return self.id end
     function w:GetFullName() return self.kind..' '..self.id end
@@ -26,6 +46,10 @@ local function node(kind)
         return self.kind==class or class:find('WB_TileViewButton',1,true)~=nil and self.kind=='tile'
     end
     function w:GetFName() return self.name or self.kind end
+    return w
+end
+local function node(kind)
+    local w=plain(kind);w.Font={Size=20};w.Brush={ImageSize={X=60,Y=60}}
     function w:GetParent() return self.parent end
     function w:AddChild(child)
         child:RemoveFromParent();self.children[#self.children+1]=child;child.parent=self;child.Slot=slot();return child.Slot
@@ -66,15 +90,15 @@ local function node(kind)
         self.ResetButton:SetVisibility(0)
         fire(path('/Game/UserInterface/UIElements/','WB_SliderWithEditableLabel','ChangeRealValue'),self)
     end
-    return w
+    return game.stub(WIDGET,w)
 end
-local pc={SelectedActors={},CurrentPlayMode=1,IsLocalController=function() return true end,IsValid=function() return true end}
-local session={pc=pc,role='host',mode='creative',is_creative=true,gs={IsPlayTestMode=false}}
+local pc=game.stub('/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C',{SelectedActors={},CurrentPlayMode=1,IsLocalController=function() return true end,IsValid=function() return true end})
+local session={pc=pc,role='host',mode='creative',is_creative=true,gs=game.stub('/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C',{IsPlayTestMode=false})}
 local R={log=function() end,native={on_input=function() end,key_down=function() return false end}}
 local V=dofile('candidate/runtime-source/WitchItRuntime/Scripts/values.lua');R.values,R.text=V.values,V.text
 function R.next_frame(fn) frames[#frames+1]=fn;return function() end end
 function R.call(fn,...) return fn(...) end
-R.native.on_asset=function(path,ready) ready(path);return function() end end
+R.on_asset=function(path,ready) ready(path);return function() end end
 function R.post(event,fn) hooks[event]=hooks[event] or {};table.insert(hooks[event],fn) end
 function R.on(event,fn) events[event]=events[event] or {};table.insert(events[event],fn) end
 function R.valid(o) return type(o)=='table' and not o.dead end
@@ -90,11 +114,16 @@ dofile(dir..'tests/lib/scope.lua')(S)
 -- MapMarkers (the real one) hosts the markers: its palette, looks and panel; its records here are
 -- the test's (each block keeps its info).
 R.json=dofile('candidate/runtime-source/WitchItRuntime/Scripts/json.lua')
-R.native.load_asset=function(p) return p end
+R.asset=function(p) return p end
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,S.C)
 S.C.HOST_WIDGET,S.C.PIXEL_FONT='/Game/UserInterface/Information/WB_EarlyVersionWatermark.WB_EarlyVersionWatermark_C','/Game/UserInterface/Fonts/PixelFont.PixelFont'
 S.C.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
+S.C.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
+local asked={}
+S.C.net={on_request=function() end,request=function(topic,v) asked[#asked+1]={topic=topic,value=v} end}
 R.packages=R.packages or {};R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,S.C)
+-- (MapKit: the blocks' records are the test's, below)
+R.packages.MapKit={block_id=function() return '7' end,records=function() return {} end,write=function() end,on_blocks=function() end,keep=function() end,kept=function() end,module=function() end}
 S.U.parts=dofile('candidate/runtime-source/UIKit/tests/lib/actions.lua')(R)
 -- (the panel's colour is announced as a colour place, UIKit's; here it is recorded)
 local places={}
@@ -110,7 +139,7 @@ local MM=dofile('candidate/runtime-source/MapMarkers/package.lua')(R,S.C,S.U)
 S.MM=MM
 MM.values=S.values
 local palette6=MM.colour.PALETTE
-local imageDefaults={Brush={ImageSize={X=32,Y=32},DrawAs=1}}
+local imageDefaults=game.stub('/Script/UMG.Image',{Brush={ImageSize={X=32,Y=32},DrawAs=1}})
 S.asset=function(p) return p=='/Script/UMG.Default__Image' and imageDefaults or p end
 MM.asset=S.asset
 S.new=function(p) return node(p) end
@@ -122,14 +151,15 @@ function S.stamp(actor,info)
     actor.info=copy(info)
 end
 S.marker=function(actor) return actor.info and copy(actor.info) end
-S.distance=function(a,b) return (a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2 end
+S.distance2=function(a,b) return (a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2 end
 local function actor(kind,radius)
-    local a=node('actor');a.info=S.codec.defaults({kind=kind,radius=radius,colour=palette6[6]})
+    local a=plain('actor');a.info=S.codec.defaults({kind=kind,radius=radius,colour=palette6[6]})
     a.components={};a.position={X=100,Y=200,Z=300};a.scale={X=4,Y=4,Z=4}
     function a:K2_GetActorLocation() return self.position end
     function a:K2_GetComponentsByClass() return self.components end
     function a:AddComponentByClass(class,manual,transform)
-        local c=node(class);self.components[#self.components+1]=c;c.owner=self;c.transform=copy(transform);c.manual=manual
+        local c=plain(class);c.bVisible=true;self.components[#self.components+1]=c;c.owner=self;c.transform=copy(transform);c.manual=manual
+        function c:SetVisibility(v) self.visibility=v end
         function c:GetOwner() return self.owner end
         function c:K2_DestroyComponent(owner) assert(owner==self.owner);assert(not self.dead);self.dead=true end
         function c:SetMobility(v) self.mobility=v end
@@ -155,9 +185,9 @@ local function actor(kind,radius)
         function c:K2_SetText(v) self.text=v end
         function c:SetWorldSize() end
         function c:SetHorizontalAlignment() end
-        return c
+        return game.stub(COMPONENT,c)
     end
-    return a
+    return game.stub(BLOCK,a)
 end
 local pot,other,respawn=actor(1,1000),actor(1,5000),actor(2,2500)
 S.markers=function() return {{actor=pot,info=copy(pot.info)},{actor=other,info=copy(other.info)}} end
@@ -200,14 +230,13 @@ end
 FText=tostring;FName=tostring
 StaticConstructObject=function(class) return node(class:match('%.(.+)$')) end
 StaticFindObject=function(p)
-    if p:match('WidgetBlueprintLibrary$') then return {Create=function(_,_,class) return cooked(class) end} end
-    return {CreateDynamicMaterialInstance=function() return {SetVectorParameterValue=function() end,SetScalarParameterValue=function() end} end}
+    if p:match('WidgetBlueprintLibrary$') then return game.stub('/Script/UMG.WidgetBlueprintLibrary',{Create=function(_,_,class) return cooked(class) end}) end
+    return game.stub('/Script/Engine.KismetMaterialLibrary',{CreateDynamicMaterialInstance=function() return game.stub('/Script/Engine.MaterialInstanceDynamic',{SetVectorParameterValue=function() end,SetScalarParameterValue=function() end}) end})
 end
 MM.stamp=S.stamp
 MM.marker=function(actor) if actor.info then local info=copy(actor.info);return info,MM.kindOf(info) end end
 dofile(dir..'editor.lua')(S)
 -- World edits' teleporters are the other kinds in the palette.
-S.C.map={module=function() end}
 dofile('candidate/runtime-source/BaseWorldPlus/teleporters.lua')(R,S.C,S.U,MM)
 local edit=S.CR..'PlacementAndEditUI/'
 local function pcEvent(name) fire(path(S.CR,'B_CreativePlayerController',name),pc) end
@@ -243,6 +272,9 @@ assert(showcase.GridButton.Icon.desired.X==60 and imageDefaults.Brush.ImageSize.
 local radius=find('WB_SliderWithEditableLabel','Prop exclusion radius')
 assert(radius.parent.width==446 and radius.parent.height==40 and radius.ValueSlider.parent.width==110)
 assert(radius.InputField.parent.parent.width==140 and radius.TextFocusColor==radius.TextColor)
+-- (its label in the game's own size, shrunk only to its place's width: live VM2 22.11/23.11 a size of its own, then a
+-- fit to the place's height, drew it at half the size of the check boxes' labels)
+assert(radius.DescriptiveLabelText.Font.Size==20 and radius.DescriptiveLabelText.parent.stretch==3 and radius.DescriptiveLabelText.parent.direction==1,'a number row\'s label as the game\'s')
 assert(radius.ResetButton.visibility==0 and radius.DefaultFloatValue==2500 and radius.ValueSuffix==' UU','The radius keeps its native reset arrow (user)')
 local commit=path('/Game/UserInterface/UIElements/','WB_SliderWithEditableLabel','BndEvt__WB_SliderWithEditableLabel_InputField_K2Node_ComponentBoundEvent_3_OnEditableTextBoxCommittedEvent__DelegateSignature')
 fire(commit,radius,'3400 UU')
@@ -264,9 +296,10 @@ assert(not find('WB_TabButton','Auto'),'no Auto button (user 11-20)')
 local place=places[#places];assert(place and place.widget==showcase and place.title=='Fill a Pot cauldron colour')
 place.set({R=.1,G=.6,B=.3});assert(pot.info.colour.G==.6 and other.info.colour.G==.6)
 local now=place.get();assert(now.G==.6)
-session.role='client';before=stamps;fire(commit,radius,'8000');assert(stamps==before,'guests cannot author host markers')
+session.role='client';before=stamps;fire(commit,radius,'8000')
+assert(stamps==before and #asked==2 and asked[1].topic=='mapmarkers.set' and asked[1].value.block=='7','a guest\'s change goes to the host, each marker by the id both know (TODO 316)')
 session.role='host'
-local header={TargetActor=pot,TargetName=node('TextBlock'),IsHeader=true,OwningCreativePlayerController=pc}
+local header=game.stub('/Game/Blueprints/Gamemodes/CreativeMode/PlacementAndEditUI/Tabs/WB_TargetActorDisplay.WB_TargetActorDisplay_C',{TargetActor=pot,TargetName=node('TextBlock'),IsHeader=true,OwningCreativePlayerController=pc})
 fire(path(edit..'Tabs/','WB_TargetActorDisplay','UpdateName'),header)
 assert(header.TargetName.text=='Fill a Pot cauldron (2)','reuse the native header with the marker name and selection count')
 open();before=stamps;fire(commit,radius,'9000');assert(stamps==before,'detached controls lose their actions when the selection panel rebuilds')
@@ -281,9 +314,9 @@ pc.SelectedActors={};pcEvent('DeselectMultipleActors');assert(#spheres(pot)==0 a
 open();assert(#parent.children==1,'no custom panel for an empty selection')
 local out={value={},get=function(self) return self.value end,set=function(self,v) self.value=v end}
 local flags={value={},get=out.get,set=out.set}
-local palette={SelectedPropCategory=6,CurrentCategoryPropsCount=0,TileViewManager={GetPropButtonData=function(_,_,_,_,_,_,_,result) result.Data=node('data') end},
+local palette=game.stub('/Game/Blueprints/Gamemodes/CreativeMode/WB_PropCollectionWidgetCreative.WB_PropCollectionWidgetCreative_C',{SelectedPropCategory=6,CurrentCategoryPropsCount=0,TileViewManager={GetPropButtonData=function(_,_,_,_,_,_,_,result) result.Data=node('data') end},
     IsPropOrStructureInCategory=function(_,_,out) out.IsInCategory=true end,
-    SearchBar={TextField={GetText=function() return {ToString=function() return '' end} end}}}
+    SearchBar={TextField={GetText=function() return {ToString=function() return '' end} end}}})
 fire(path(S.CR,'WB_PropCollectionWidgetCreative','GetStructureTileViewDatas'),palette,out,flags)
 local tile=node('tile');tile.GridButton=node('grid');tile.GridButton.Icon=node('Image')
 local tree=node('/Script/UMG.WidgetTree');tree.outer=tile;tile.GridButton.outer=tree
@@ -306,7 +339,7 @@ tile.ItemData=nil;tile.dead=true
 recycled.Icon.texture='light-swatch';fire(async,recycled)
 assert(recycled.Icon.texture=='light-swatch','a reused grid address belongs to its current native widget tree')
 local pending,spawned={},0
-R.native.on_asset=function(path,ready)
+R.on_asset=function(path,ready)
     local load={path=path,ready=ready};pending[#pending+1]=load
     return function() load.cancelled=true end
 end
@@ -315,6 +348,7 @@ R.native.spawn_local=function(class,owner,position,initialize)
     local visual={SetActorEnableCollision=function() end,SetActorTickEnabled=function() end,SetReplicates=function() end,
         K2_GetComponentsByClass=function() return {} end,
         K2_AttachToActor=function(self,parent) self.parent=parent end,K2_DestroyActor=function(self) self.dead=true end}
+    game.stub('/Script/Engine.Actor',visual)
     initialize(visual);return visual
 end
 local portal=actor(1,0);portal.info={kind='entrance',look=1,pairId=1,twoWay=false,colour=palette6[1]}

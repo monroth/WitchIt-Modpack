@@ -1,6 +1,8 @@
 removed={}
 -- Run from the worktree root. Small call-order model, not live engine acceptance.
 local base='candidate/runtime-source/'
+local game=dofile('review-tests/reflection/game.lua')
+local GAME='/Game/Blueprints/Core/'
 local json=dofile(base .. 'WitchItRuntime/Scripts/json.lua')
 -- The previous runtime's parser is used only as a JSON library here. The fixed R API
 -- takes ordinary Lua arrays; adapt its old encoder marker in this test environment.
@@ -17,13 +19,12 @@ local builds, scans, opens={}, 0, 0
 local startup, listings, failWrite=true, 0, false
 local prepared, combos={}, {}
 local serial=0
-local function instance(fields)
+local function instance(fields,class)
     serial=serial+1
     fields=fields or {}
     local id=serial
     fields.GetAddress=function() return id end
-    fields.HasAuthority=function() return true end
-    return fields
+    return game.stub(class,fields)
 end
 local function array(make)
     local data={}
@@ -39,32 +40,41 @@ local defs={
     GameModifiers={'ModifierType_2_FEC4E34148D09164EA058CBDDCBE4C7F','UIParameters_6_270A78AB4625673AD2C87194A200889D'},
     PowerupRules={'PowerupType_5_07F0F6FF44288141C9331F8C816DF5AF','PowerupParameters_6_855163784BFC03D7EC9FB8B8D2C10128'}
 }
+local function ruleArrays(r)
+    for field, def in pairs(defs) do r[field]=array(function() return {[def[2]]=array(function() return {} end)} end) end
+end
 local function rules()
     local r={}
-    function r:ResetAll()
-        for field, def in pairs(defs) do self[field]=array(function() return {[def[2]]=array(function() return {} end)} end) end
-    end
+    function r:ResetAll() ruleArrays(self) end
     r:ResetAll()
     for method,field in pairs({AddSkillRule='SkillRules',AddGameModifier='GameModifiers',AddPowerupRule='PowerupRules'}) do
         r[method]=function(self,record)
             local n=0; self[field]:ForEach(function() n=n+1 end); self[field][n+1]=record
         end
     end
-    return r
+    return game.stub('/Game/Blueprints/Match/GameRules/B_GameRules.B_GameRules_C',r)
 end
 local gameModePath='/Game/Blueprints/Gamemodes/HideAndSeek/B_HideAndSeekGameMode.B_HideAndSeekGameMode_C'
-local modeClass={GetFullName=function() return 'BlueprintGeneratedClass ' .. gameModePath end}
-local options={GameMode=modeClass, GameRules=rules(), SeekTime=240, CustomMapSelected=false,
+local modeClass=game.stub('/Script/CoreUObject.Class',{GetFullName=function() return 'BlueprintGeneratedClass ' .. gameModePath end})
+local MATCH_OPTIONS='/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C'
+local function matchOptions(fields)
+    function fields:GetGameRules() return self.GameRules end
+    return game.stub(MATCH_OPTIONS,fields)
+end
+local options=matchOptions{GameMode=modeClass, GameRules=rules(), SeekTime=240, CustomMapSelected=false,
     MapData={NeedsExtraTime_43_B354AF0A49DCBA90CE3CC7A6C2FEF251=true}}
-function options:GetGameRules() return self.GameRules end
-local gs=rules()
+local gs={}
+ruleArrays(gs)
 gs.SeekTime=240; gs.GameModeClass=modeClass
 function gs:FlushNetDormancy() end
 function gs:ForceNetUpdate() end
 function gs:IsA() return true end
 for field in pairs(defs) do gs['OnRep_' .. field]=function() end end
-local gm=instance({MapVoteTimeNeeded=true, IsLiveRuleEditingAllowed=true})
-local state={role='host', world={}, gs=gs, gm=gm, gi={IsCurrentlyInMatch=true,NextMatchOptions=options,UsedMatchOptions=options}, is_vanilla_session=false}
+game.stub({'/Game/Blueprints/Core/B_SeekGameState.B_SeekGameState_C','/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'},gs)
+local gm=instance({IsLiveRuleEditingAllowed=true},
+    {'/Game/Blueprints/Core/B_HideAndSeekGameMode.B_HideAndSeekGameMode_C','/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameMode.B_CreativeGameMode_C'})
+local GAME_INSTANCE='/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C'
+local state={role='host', world=game.stub('/Script/Engine.World',{}), gs=gs, gm=gm, gi=game.stub(GAME_INSTANCE,{IsCurrentlyInMatch=true,NextMatchOptions=options,UsedMatchOptions=options}), is_vanilla_session=false}
 local subs={}
 local timerState={elapsed=0,paused=false,active=true}
 local spawnedRules={}
@@ -81,6 +91,8 @@ local libs={GameplayStatics={SpawnObject=function() local r=rules();spawnedRules
         end,
         K2_PauseTimer=function() timerState.paused=true end
     }}
+for name,class in pairs({GameplayStatics='/Script/Engine.GameplayStatics',SubsystemBlueprintLibrary='/Script/Engine.SubsystemBlueprintLibrary',
+    NetPushModelHelpers='/Script/Engine.NetPushModelHelpers',KismetSystemLibrary='/Script/Engine.KismetSystemLibrary'}) do game.stub(class,libs[name]) end
 function StaticFindObject(path) return libs[path:match('Default__(.+)')] or path end
 function FName(name) return {ToString=function() return name end} end
 local function register(table_,name,fn) table_[name]=table_[name] or {}; table.insert(table_[name],fn) end
@@ -114,19 +126,18 @@ local C={dead=function(ps) return ps~=nil and ps.IsDead and true or false end,re
     net={publish=function(topic,v) published[topic]=v end, watch=function(topic,fn) watches[topic]=fn end,
         request=function(topic,v) requests.sent={topic,v} end, on_request=function(topic,fn) requests[topic]=fn end}}
 dofile(base..'Core/tests/lib/scoped.lua')(R,C)
--- Core's rules (the mods' rules) and its registry of rules sections, as Core has them.
-local ruleOwners={}
-C.saved_rules={register=function(id,o) ruleOwners[id]=o end,
-    collect=function() local v={};for id,o in pairs(ruleOwners) do v[id]=o.save() end;return v end,
-    load=function(v,except) for id,o in pairs(ruleOwners) do if id~=except then o.load(v[id]) end end end}
+-- RulesKit's rulebook (the mods' rules), its tab and Game Rules opening as stand-ins.
 C.mods=C.mods or {};C.mods.config=C.mods.config or {}
 C.state=C.state or function() end
-C.rules=dofile(base..'Core/rulebook.lua')(R,C)
+local RK={};dofile(base..'RulesKit/rulebook.lua')(R,C,RK)
+function RK.tab(fn) builds.rules=fn;return {} end
+function RK.open() opens=opens+1 end
+R.packages={RulesKit=RK}
 dofile(base..'Core/game.lua')(R,C)
 local MRPP='MatchRulesPlusPlus'
 local guestRow
-local U={rules_view=function() end,rules_tab=function(_,fn) builds.rules=fn;return {} end, menu_entry=function(_,_,label,_,_,visible) if label=='Match Rules +' then guestRow=visible end end, mod_options=function() end,
-    open_rules=function() opens=opens+1 end, message=function(_,text) U_lastMessage=text end,
+local U={menu_entry=function(_,_,label,_,_,visible) if label=='Match Rules +' then guestRow=visible end end, mod_options=function() end,
+    message=function(_,text) U_lastMessage=text end,
     question=function(_,text,answer) U_lastQuestion=text;answer(true) end,
     row=function(_,widths) local cells={};for i in ipairs(widths) do cells[i]={} end;return cells end}
 local presetNameField
@@ -134,7 +145,7 @@ for _, kind in ipairs({'text','scroll','button','checkbox','slider','combo','inp
     U[kind]=function(_,opts)
         opts=opts or {}
         local value=opts.value
-        local w={GetParent=function() return _ end,RemoveFromParent=function() end,SetUserFocus=function()end,SetKeyboardFocus=function()end,SetVisibility=function() end,SetActiveState=function() end,SetIsEnabled=function() end,ClearChildren=function() end,GetText=function()return value end,SetText=function(_,v)value=v end}
+        local w=game.stub({'/Script/UMG.UserWidget','/Script/UMG.PanelWidget','/Script/UMG.EditableTextBox'},{GetParent=function() return _ end,RemoveFromParent=function() end,SetUserFocus=function()end,SetKeyboardFocus=function()end,SetVisibility=function() end,SetIsEnabled=function() end,ClearChildren=function() end,GetText=function()return value end,SetText=function(_,v)value=v end})
         if kind=='input' then presetNameField=w end
         if kind=='button' then buttons[opts.label]=opts.on_click end
         if kind=='slider' then inputs[opts.label]=opts end
@@ -144,26 +155,36 @@ for _, kind in ipairs({'text','scroll','button','checkbox','slider','combo','inp
     end
 end
 U.remove=function()end
+U.clear=function()end
 U.error_line=function()end
 U.on_close=function()end
 U.navigate=function()end
 function FText(value)return value end
 saved.name='Test-rules'
 files['MatchRulesPlusPlus/presets/Old.json']={kept='old'}
--- An ability a mod registered (skill type 200, starting from the Hook's rules).
+-- An ability a mod registered (Core's first free skill type, 17, starting from the Hook's rules; a hunter's: its own
+-- type drives its listed flag and cooldown).
 local nitroParams={}
-C.abilities={on_register=function(fn) fn({class='/Game/Example/B_Nitro.B_Nitro_C',name='Nitro Hook',base=2},200) end,
-    params=function(kind) assert(kind==200);return nitroParams end}
+local NITRO='/Game/Example/B_Nitro.B_Nitro_C'
+local gates={}
+C.abilities={on_register=function(fn) fn({class=NITRO,name='Nitro Hook',base=2,team='hunter'},17) end,
+    own=function(spec) assert(spec.team=='hunter');return {'islisted','cooldown'} end,
+    params=function(kind) assert(kind==17);return nitroParams end,
+    gate=function(fn) gates[#gates+1]=fn end,shown=function() end}
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,C)
 local api=dofile(base .. 'MatchRulesPlusPlus/package.lua')(R,C,U)
 startup=false
+-- Whether a skill can activate is Core's one answer (review 11-22 A9): this mod adds its stamina gate there and never
+-- answers the game's CanActivate itself (where a later "yes" could undo another's "no").
+for path in pairs(hooks) do assert(not path:find(':CanActivate$'),'Match Rules ++ answers CanActivate itself: '..path) end
+assert(#gates==1,'One gate: the stamina rule')
 local count=0
 for _, group in ipairs(api.schema) do
     local path=group.category=='match' and '/Game/Blueprints/Match/GameRules/MatchRules/B_MatchParametersSubsystem.B_MatchParametersSubsystem_C'
         or group.category=='skills' and '/Game/Blueprints/Skills/B_SkillParametersSubsystem.B_SkillParametersSubsystem_C'
         or group.category=='mods' and '/Game/Blueprints/Match/GameRules/GameModifiers/B_ModParametersSubsystem.B_ModParametersSubsystem_C'
         or '/Game/Blueprints/Match/GameRules/PowerupRules/B_PowerupParametersSubsystem.B_PowerupParametersSubsystem_C'
-    subs[path]=subs[path] or {}
+    subs[path]=subs[path] or game.stub(path,{})
     local params=group.property and {} or nitroParams
     if group.property then subs[path][group.property]=params end
     for _,row in ipairs(group.rows) do
@@ -171,12 +192,16 @@ for _, group in ipairs(api.schema) do
         if row.kind=='bool' then params[row.name]=false else params[row.name]=0 end
     end
 end
-assert(#api.schema==30 and count==188,'The game\'s 29 groups and the registered ability\'s own, with the Hook\'s rows')
+assert(#api.schema==30 and count==183,'The game\'s 29 groups and the registered ability\'s own, with the Hook\'s rows its type drives')
 local nitro=api.schema[30]
-assert(nitro.id==200 and nitro.label=='Nitro Hook' and nitro.byName.PullStrength,'A registered ability\'s rules are a group of its skill type')
+assert(nitro.id==NITRO and nitro.type==17 and nitro.label=='Nitro Hook' and nitro.byName.IsListed and nitro.byName.Cooldown,
+    'A registered ability\'s rules are a group named by its class path, of its skill type here')
+assert(not nitro.byName.PullStrength and not nitro.byName.Damage,
+    'Only the rows its own type drives: the Hook\'s others its class reads from the Hook\'s row (review B5: sliders that changed nothing)')
 local CORE='/Game/Blueprints/Core/'
 local PROP='/Game/Blueprints/Props/Bases/B_StaticMeshProp.B_StaticMeshProp_C'
 local PAWN='/Game/Blueprints/Player/Pawns/B_Hunter.B_Hunter_C'
+local MOVEMENT='/Script/Engine.CharacterMovementComponent'
 local function call(path,self,native,...)
     -- (as the runtime: every PRE runs; one that stops the call stops it)
     local stopped=false
@@ -188,16 +213,20 @@ local function call(path,self,native,...)
     -- (Core tells Playtest's changes after the game's own calls)
     if state and state.is_playtest~=was then for _,fn in ipairs(playtestFns) do fn(state) end end
 end
+local RULE_PAGES={'/Game/UserInterface/Play/GameRules/WB_MatchRules.WB_MatchRules_C','/Game/UserInterface/Play/GameRules/SkillRules/WB_SkillRules.WB_SkillRules_C',
+    '/Game/UserInterface/Play/GameRules/Mods/WB_ModConfigure.WB_ModConfigure_C','/Game/UserInterface/Play/GameRules/PowerupRules/WB_PowerupConfigure.WB_PowerupConfigure_C'}
 local function out(value) return {get=function() return value end, set=function(_,v) value=v end} end
-local nativeMenu={AdvancedOptions={SetVisibility=function(self,v) self.visibility=v end,RemoveFromParent=function() error('Native rule editor removed') end},
-    NextMatchSettings={RemoveFromParent=function() error('Native next-match settings removed') end}}
+local USERWIDGET='/Script/UMG.UserWidget'
+local nativeMenu=game.stub('/Game/UserInterface/WB_IngameMenu.WB_IngameMenu_C',{
+    AdvancedOptions=game.stub(USERWIDGET,{SetVisibility=function(self,v) self.visibility=v end,RemoveFromParent=function() error('Native rule editor removed') end}),
+    NextMatchSettings=game.stub(USERWIDGET,{RemoveFromParent=function() error('Native next-match settings removed') end})})
 call('/Game/UserInterface/WB_IngameMenu.WB_IngameMenu_C:Construct',nativeMenu,function() end)
-local pawn=instance({CharacterMovement=instance({GravityScale=6,AirControl=.2}),IsLocallyControlled=function() return true end})
+local pawn=instance({CharacterMovement=instance({GravityScale=6,AirControl=.2},MOVEMENT),IsLocallyControlled=function() return true end},PAWN)
 call(PAWN .. ':InitializeRules',pawn)
 assert(pawn.CharacterMovement.GravityScale==6 and scans==0)
 keys['mrpp.rules'](); assert(opens==1 and scans==0)
 local doc={format='MatchRulesPlusPlus',version=2,mode=gameModePath,native={match={{id=1,values={GlobalGravity=400,EnableWardrobe=true}}},skills={{id=13,values={Cooldown=1}}},mods={},powerups={}},
-    extras={MatchRulesPlusPlus={mapSizeTimeFactor=30,hunterGravity=2,hunterAirControl=.4,staminaRecharge=10,pickupMin=7,pickupJitter=0,roundDelay=3,cooldownMin=.4,keepAbandoned=true},
+    extras={MatchRulesPlusPlus={mapSizeTimeFactor=30,hunterGravity=2,hunterAirControl=.4,staminaRecharge=10,pickupMin=7,pickupJitter=0,powerupLifetime=12,roundDelay=3,cooldownMin=.4,keepAbandoned=true},
         OtherMod={speed=2,label='x',enabled=true}}}
 local copy=api.decode(api.encode(doc)); assert(copy.extras.MatchRulesPlusPlus.roundDelay==3,'A code keeps every mod\'s rules section')
 assert(copy.extras.OtherMod.speed==2 and copy.extras.OtherMod.enabled,'Other mods keep their own extra rules section')
@@ -205,35 +234,56 @@ assert(not pcall(api.decode,api.encode(doc):sub(1,-2)..'x'))
 local old=api.clean({format='MatchRulesPlusPlus',version=1,mode=gameModePath,collections=doc.native,extras={roundDelay=3}})
 assert(old.version==2 and old.native.match[1].id==1 and old.extras.MatchRulesPlusPlus.roundDelay==3,'Version 1 documents are upgraded at the input boundary')
 assert(api.stage(doc)); assert(options.IsUsingCustomRules and gs.SeekTime==240)
+-- Rules of a group or a row this game does not have: left out at the one input boundary, clean(), for every source.
+local stale=json.decode(json.encode(doc)); stale.native.skills={{id=NITRO,values={Cooldown=3,PullStrength=1500}},{id='/Game/Gone/B_Gone.B_Gone_C',values={Cooldown=1}},{id=13,values={Cooldown=2}}}
+local kept=api.clean(stale)
+assert(#kept.native.skills==2 and kept.native.skills[1].id==13 and kept.native.skills[2].id==NITRO and kept.native.skills[2].values.Cooldown==3
+    and kept.native.skills[2].values.PullStrength==nil,'An ability no mod here has, and a rule its ability no longer has: left out; the rest kept, the game\'s first')
+local code=api.decode(api.encode(stale))
+assert(#code.native.skills==2 and code.native.skills[2].id==NITRO,'A code names a mod\'s ability by its class path, the same way')
+assert(not pcall(api.clean,{format='MatchRulesPlusPlus',version=2,mode=gameModePath,native={match={},skills={{id=NITRO,values={}},{id=NITRO,values={}}},mods={},powerups={}},extras={}}),
+    'A group twice is a broken document')
+assert(api.stage(stale),'Staged: what this game has')
+-- Its rules are found by its class path whatever its type: the native record gets the type it has here.
+local stagedSkills={}
+options.GameRules.SkillRules:ForEach(function(_,r) local rec=r:get();stagedSkills[rec[defs.SkillRules[1]]]=true end)
+assert(stagedSkills[17] and stagedSkills[13],'The native rules: its type here (17), the game\'s by theirs')
+assert(api.stage(doc))
 local stagedRules=options.GameRules
 local liveBefore=gm.IsLiveRuleEditingAllowed;gm.IsLiveRuleEditingAllowed=false
-C.saved_rules.load(doc.extras)
-assert(C.rules.shown(MRPP,'hunterGravity')==2 and C.rules.get(MRPP,'hunterGravity')==1,'A selected document brings its extra rules for the next match')
+RK.load_sections(doc.extras)
+assert(RK.shown(MRPP,'hunterGravity')==2 and RK.get(MRPP,'hunterGravity')==1,'A selected document brings its extra rules for the next match')
 gm.IsLiveRuleEditingAllowed=liveBefore
 call(PAWN .. ':InitializeRules',pawn); assert(pawn.CharacterMovement.GravityScale==6)
 call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:InitializeSeekTime',gm,function()
     for field in pairs(defs) do gs[field]=options.GameRules[field] end
 end)
-C.rules.apply()   -- (the match's start)
+RK.apply()   -- (the match's start)
 call(PAWN .. ':InitializeRules',pawn); assert(pawn.CharacterMovement.GravityScale==12)
 call(PAWN .. ':InitializeRules',pawn); assert(pawn.CharacterMovement.GravityScale==12)
 call(PAWN .. ':InitializeRules',pawn,function() pawn.CharacterMovement.GravityScale=7 end)
 assert(pawn.CharacterMovement.GravityScale==14)
-local replacement=instance({CharacterMovement=instance({GravityScale=9,AirControl=.1}),IsLocallyControlled=function() return true end})
+local replacement=instance({CharacterMovement=instance({GravityScale=9,AirControl=.1},MOVEMENT),IsLocallyControlled=function() return true end},PAWN)
 call(PAWN .. ':InitializeRules',replacement); assert(replacement.CharacterMovement.GravityScale==18)
 local cooldown=out(.1)
-call('/Game/Blueprints/Skills/B_SkillParametersSubsystem.B_SkillParametersSubsystem_C:GetSkillCooldown',{},nil,1,1,cooldown)
+call('/Game/Blueprints/Skills/B_SkillParametersSubsystem.B_SkillParametersSubsystem_C:GetSkillCooldown',game.stub('/Game/Blueprints/Skills/B_SkillParametersSubsystem.B_SkillParametersSubsystem_C',{}),nil,1,1,cooldown)
 assert(cooldown:get()==.4)
-local delay=out(22)
-call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',gm,nil,delay); assert(delay:get()==29)
+-- (the game's 29 s: the next map is voted - the vote's wait stays; its 22 s: the rule's 3 s)
+local delay=out(29)
+call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',gm,nil,delay); assert(delay:get()==29,'a map vote keeps its wait')
+local noVote=out(22)
+call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',gm,nil,noVote); assert(noVote:get()==3,'no vote: the rule\'s wait')
 local spawn=out(40)
 call(CORE .. 'B_GameMode.B_GameMode_C:GetPickupSpawnDelay',gm,nil,spawn); assert(spawn:get()==7)
-local prop=instance({IsControlledByWitch=false,DissolvePropServer=function() error('should rearm, not dissolve') end})
+local lived
+call('/Game/Blueprints/Pickups/B_BasePickup.B_BasePickup_C:ReceiveBeginPlay',instance({SetLifeSpan=function(_,s) lived=s end},'/Game/Blueprints/Pickups/B_BasePickup.B_BasePickup_C'))
+assert(lived==12,'A power-up the game drops (a B_BasePickup) lives the rule\'s lifetime')
+local prop=instance({IsControlledByWitch=false,DissolvePropServer=function() error('should rearm, not dissolve') end},PROP)
 call(PROP .. ':StartDestroyCountdown',prop); assert(not timerState.active)
 gm.IsLiveRuleEditingAllowed=false
-builds.rules({GetOwningPlayer=function()return{}end})
+builds.rules(game.stub(USERWIDGET,{GetOwningPlayer=function()return game.stub('/Script/Engine.PlayerController',{}) end}))
 local pages={}
-for _,spec in ipairs(C.rules.specs(MRPP)) do pages[spec.key]=spec.page end
+for _,spec in ipairs(RK.specs(MRPP)) do pages[spec.key]=spec.page end
 assert(pages.roundDelay=='general' and pages.witchGravity=='witches' and pages.hunterGravity=='hunters' and pages.trapSlow=='skill:5' and pages.detectionSparks=='powerup:4','The extra rules are declared on their pages')
 -- The tab: rules as a code, and sliders that change nothing until moved.
 assert(options.GameRules==stagedRules,'Opening the tab selects nothing')
@@ -242,19 +292,19 @@ buttons['Export rules as code']();assert(clipboard:sub(1,6)=='MRPP2:','Export pu
 local named=api.decode(api.encode(doc));named.extras.MatchRulesPlusPlus.roundDelay=40
 R.native.clipboard_get=function() return api.encode(named) end
 buttons['Import rules from code']()
-assert(options.GameRules~=stagedRules and C.rules.shown(MRPP,'roundDelay')==40,'An imported code is selected for the next match, its extra rules too')
-C.rules.set(MRPP,'roundDelay',22)
-assert(C.rules.section(MRPP).roundDelay==nil,'The game value leaves the rule out')
+assert(options.GameRules~=stagedRules and RK.shown(MRPP,'roundDelay')==40,'An imported code is selected for the next match, its extra rules too')
+RK.set(MRPP,'roundDelay',22)
+assert(RK.section(MRPP).roundDelay==nil,'The game value leaves the rule out')
 -- Where the game edits rules live, a moved slider is in force at once, like the native pages.
 gm.IsLiveRuleEditingAllowed=true
-C.rules.set(MRPP,'roundDelay',45)
-assert(C.rules.get(MRPP,'roundDelay')==45,'A live match applies extra rules at once')
-assert(published['core.rules'].MatchRulesPlusPlus.roundDelay==45,'Guests get the live change')
+RK.set(MRPP,'roundDelay',45)
+assert(RK.get(MRPP,'roundDelay')==45,'A live match applies extra rules at once')
+assert(published['ruleskit.rules'].MatchRulesPlusPlus.roundDelay==45,'Guests get the live change')
 local liveDelay=out(22)
 call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',gm,nil,liveDelay); assert(liveDelay:get()==45)
 -- A hunter with a Cannonball has the skill's air control; the extra rule is for the others.
-local cannonPawn=instance({CharacterMovement=instance({GravityScale=6,AirControl=.05}),IsLocallyControlled=function() return true end})
-local cannon=instance({GetOwner=function() return cannonPawn end})
+local cannonPawn=instance({CharacterMovement=instance({GravityScale=6,AirControl=.05},MOVEMENT),IsLocallyControlled=function() return true end},PAWN)
+local cannon=instance({GetOwner=function() return cannonPawn end},'/Game/Blueprints/Skills/Hunter/Cannonball/B_CannonballSkill.B_CannonballSkill_C')
 local CANNON='/Game/Blueprints/Skills/Hunter/Cannonball/B_CannonballSkill.B_CannonballSkill_C:'
 call(PAWN .. ':InitializeRules',cannonPawn)
 assert(cannonPawn.CharacterMovement.AirControl==.4,'A hunter without Cannonball takes the extra air control')
@@ -267,11 +317,12 @@ local creative='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameMode.B_Cre
 state.is_creative=true; state.is_playtest=false; gs.IsPlayTestMode=false
 -- Creative authoring edits a draft even when native live-match editing is off.
 -- Painting must keep the native control enabled without selecting any document.
+local SLIDER='/Game/UserInterface/UIElements/WB_SliderWithEditableLabel.WB_SliderWithEditableLabel_C'
 local control=instance({Index=1,FloatParameter={Name=FName('GlobalGravity')},DefaultFloatValue=980,enabled=true,
     GetClass=function() return {GetFName=function() return FName('WB_SliderWithEditableLabel_C') end} end,
     SetRealValue=function(self,value) self.RealValue=value end,
-    SetIsEnabled=function(self,value) self.enabled=value end})
-local page={UIElements=array(function() end),OnParamSliderRealValueChanged=function() end}
+    SetIsEnabled=function(self,value) self.enabled=value end},SLIDER)
+local page=game.stub('/Game/UserInterface/Play/GameRules/WB_MatchRules.WB_MatchRules_C',{UIElements=array(function() end),OnParamSliderRealValueChanged=function() end})
 page.UIElements[1]=control
 local refresh='/Game/UserInterface/Play/GameRules/WB_MatchRules.WB_MatchRules_C:RefreshMatchRules'
 local selection=saved.selected
@@ -353,7 +404,7 @@ for _,role in ipairs({'host','client'}) do
   'Mods/WB_ModConfigure.WB_ModConfigure_C:RefreshModifierUI',
   'PowerupRules/WB_PowerupConfigure.WB_PowerupConfigure_C:RefreshPowerupUI'
  }) do
-  local widget={nativeValue=17,enabled=true}
+  local widget=game.stub(RULE_PAGES,{nativeValue=17,enabled=true})
   call('/Game/UserInterface/Play/GameRules/'..page,widget,function()
    widget.nativeValue=23
   end)
@@ -380,18 +431,18 @@ state.role='host';gm.IsLiveRuleEditingAllowed=true
 for _,fn in ipairs(events.round_start) do fn() end
 state.role='client'
 watches['mrpp.rules'](published['mrpp.rules'])
-watches['core.rules'](published['core.rules'])
-local owningReplacement=instance({CharacterMovement=instance({GravityScale=11,AirControl=.1}),IsLocallyControlled=function() return true end})
+watches['ruleskit.rules'](published['ruleskit.rules'])
+local owningReplacement=instance({CharacterMovement=instance({GravityScale=11,AirControl=.1},MOVEMENT),IsLocallyControlled=function() return true end},PAWN)
 call(PAWN .. ':InitializeRules',owningReplacement)
 assert(owningReplacement.CharacterMovement.GravityScale==22)
 -- A guest edits their own rules (kept between launches): nothing reaches the match until the
 -- host accepts them; copying the match rules takes those again.
 local rulesBefore=options.GameRules
-local guestTab=builds.rules({GetOwningPlayer=function()return{}end})
+local guestTab=builds.rules(game.stub(USERWIDGET,{GetOwningPlayer=function()return game.stub('/Script/Engine.PlayerController',{}) end}))
 guestTab()
 combos['Show'].on_change('mine')
-local inForce=published['core.rules'].MatchRulesPlusPlus.roundDelay
-C.rules.set(MRPP,'roundDelay',46)
+local inForce=published['ruleskit.rules'].MatchRulesPlusPlus.roundDelay
+RK.set(MRPP,'roundDelay',46)
 buttons['Export rules as code']()
 assert(api.decode(clipboard).extras.MatchRulesPlusPlus.roundDelay==46,'A guest exports the rules they changed')
 assert(options.GameRules==rulesBefore,'A guest changes no rules of the match')
@@ -407,42 +458,43 @@ assert(exportedGravity()==1234,'A guest exports the native rules they moved')
 control.RealValue=nil;call(refresh,page)
 assert(control.RealValue==1234,'The native page shows the guest\'s own value')
 assert(options.GameRules==rulesBefore,'A guest\'s native edit changes nothing of the match')
-assert(C.rules.shown(MRPP,'roundDelay')==46 and C.rules.get(MRPP,'roundDelay')==inForce,'A guest\'s own rules stay theirs')
+assert(RK.shown(MRPP,'roundDelay')==46 and RK.get(MRPP,'roundDelay')==inForce,'A guest\'s own rules stay theirs')
 -- The tiles of the rules pages light by the rules shown: a guest's own against the host's, the mods'
 -- rules on that page counted.
+local TILE='/Game/UserInterface/GameRules/WB_SkillTileButton.WB_SkillTileButton_C'
 local ACTIVE,IDLE={R=.6,G=.3,B=1,A=1},{R=1,G=1,B=1,A=1}
 local function lit(t)
     local color=out(IDLE)
-    call('/Game/UserInterface/GameRules/WB_SkillTileButton.WB_SkillTileButton_C:GetBorderColor',{SkillType=5,ActiveRuleColor=ACTIVE,NoRuleActiveColor=IDLE},nil,color)
+    call(TILE..':GetBorderColor',game.stub(TILE,{SkillType=5,ActiveRuleColor=ACTIVE,NoRuleActiveColor=IDLE}),nil,color)
     return color:get()==ACTIVE
 end
 assert(not lit(),'A skill page the guest left as the host has it is not lit')
-C.rules.set(MRPP,'trapDelay',1)
+RK.set(MRPP,'trapDelay',1)
 assert(lit(),'A guest\'s own rule on the Trap page lights the Trap tile')
-C.rules.set(MRPP,'trapDelay',.25)
+RK.set(MRPP,'trapDelay',.25)
 assert(not lit(),'Back as the host has it: not lit')
 -- Offering them: the host gets one offer a player, accepts, views or rejects it.
 buttons['Offer my rules to the host']()
 assert(requests.sent[1]=='mrpp.offer','The offer goes to the host')
 local offered=requests.sent[2]
 -- Reset all in "My rules" takes the guest's own rules back to the match's.
-local shownPage={Init=function(self) self.inited=true end}
-call('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C:ResetAllToDefault',{RulesSwitcher={GetActiveWidget=function() return shownPage end}},function() error('the game reset a guest\'s rules') end)
+local shownPage=game.stub(RULE_PAGES,{Init=function(self) self.inited=true end})
+call('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C:ResetAllToDefault',game.stub('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C',{RulesSwitcher=game.stub('/Script/UMG.WidgetSwitcher',{GetActiveWidget=function() return shownPage end})}),function() error('the game reset a guest\'s rules') end)
 buttons['Export rules as code']()
 assert(exportedGravity()~=1234,'Reset all drops the guest\'s native edits')
 assert(shownPage.inited,'and the page shown paints the match\'s rules again')
 buttons['Copy the match rules to my rules']();buttons['Export rules as code']()
 assert(exportedGravity()~=1234,'Copying the match rules drops the guest\'s native edits')
 assert(api.decode(clipboard).extras.MatchRulesPlusPlus.roundDelay==inForce,'Copying returns to the rules being played')
-assert(call(CORE .. 'B_GameState.B_GameState_C:UpdateMatchRules',{},function() error('guest applied') end)=='consumed')
+assert(call(CORE .. 'B_GameState.B_GameState_C:UpdateMatchRules',game.stub('/Game/Blueprints/Core/B_GameState.B_GameState_C',{}),function() error('guest applied') end)=='consumed')
 -- The host's queue: one offer a player, a new one at the end; View lists what differs.
 state.role='host'
 local texts={}
 local text=U.text;U.text=function(parent,opts) texts[#texts+1]=opts.text;return text(parent,opts) end
-local function player(id,name) return {GetAddress=function() return id end,GetPlayerName=function() return name end} end
+local function player(id,name) return game.stub('/Script/Engine.PlayerState',{GetAddress=function() return id end,GetPlayerName=function() return name end}) end
 requests['mrpp.offer'](player('a','Alice'),offered);requests['mrpp.offer'](player('b','Bob'),offered);requests['mrpp.offer'](player('a','Alice'),offered)
 requests['mrpp.offer'](player('c','Eve'),{document='junk'})
-texts={};builds.rules({GetOwningPlayer=function()return{}end})()
+texts={};builds.rules(game.stub(USERWIDGET,{GetOwningPlayer=function()return game.stub('/Script/Engine.PlayerController',{}) end}))()
 local lines={}
 for _,t in ipairs(texts) do if t:find('offers rules',1,true) then lines[#lines+1]=t end end
 assert(#lines==2 and lines[1]=='Bob offers rules' and lines[2]=='Alice offers rules','Offers queue by arrival; a new offer replaces the player\'s own at the end; junk is dropped')
@@ -455,13 +507,11 @@ state.role='host'; state.is_vanilla_session=true
 call(PAWN .. ':InitializeRules',replacement,function() replacement.CharacterMovement.GravityScale=11 end)
 assert(replacement.CharacterMovement.GravityScale==11)
 -- Main menu: rules go to the Custom Match options, which hosting carries into the match.
-local custom={GameMode=modeClass,GameRules=rules()}
-function custom:GetGameRules() return self.GameRules end
+local custom=matchOptions{GameMode=modeClass,GameRules=rules()}
 state.role='offline';state.is_vanilla_session=false
-local menuOptions={GameMode=modeClass,GameRules=rules()}
-function menuOptions:GetGameRules() return self.GameRules end
-state.gi={IsCurrentlyInMatch=false,NextMatchOptions=options,CustomMatchOptions=custom,UsedMatchOptions=custom}
-R.find=function(path) if path:find('WB_Custommatch',1,true) then return {NextMatchOptions=menuOptions} end end
+local menuOptions=matchOptions{GameMode=modeClass,GameRules=rules()}
+state.gi=game.stub(GAME_INSTANCE,{IsCurrentlyInMatch=false,NextMatchOptions=options,CustomMatchOptions=custom,UsedMatchOptions=custom})
+R.find=function(path) if path:find('WB_Custommatch',1,true) then return game.stub('/Game/UserInterface/Play/WB_Custommatch.WB_Custommatch_C',{NextMatchOptions=menuOptions}) end end
 local before,customBefore=options.GameRules,custom.GameRules
 assert(api.stage(doc) and menuOptions.IsUsingCustomRules==true and options.GameRules==before and custom.GameRules==customBefore,
     'Main-menu selection edits the options of the open Custom Match screen, which hosting copies')
@@ -474,7 +524,24 @@ assert(custom.IsUsingCustomRules==true and custom.GameRulesToLoad=='','Hosting k
 assert(options.IsUsingCustomRules==true,'Later matches copy the next-match options, which keep the rules too')
 print('PASS: inventory, portable codes, native allocation, selection, early TIME1, delivered physics, native OUT edits, timer aging, Creative stop/restore, UI painting, unique saves, offers/proposals, owning replacements, next-match staging, Vanilla/guest protection, travel')
 -- A registered ability's rules of the game are captured with the game's.
-nitroParams.PullStrength=2500
+nitroParams.Cooldown=4
 local captured=api.capture(true)
-assert(captured.effective['skills:200'] and captured.effective['skills:200'].PullStrength==2500,'Its rules now are captured with the game\'s')
+assert(captured.effective['skills:17'] and captured.effective['skills:17'].Cooldown==4 and captured.effective['skills:17'].PullStrength==nil,
+    'Its rules now are captured with the game\'s (by its type here: the session\'s view, never kept)')
 print('PASS: a registered ability\'s rules are a group of their own, captured like the game\'s')
+-- Its page: the game builds it from the Hook's parameters; the rows its own type does not drive are shown nowhere
+-- (review B5: they changed nothing), the ones it drives are painted as the game's.
+local function slider(name)
+    return instance({FloatParameter={Name=FName(name)},
+        GetClass=function() return {GetFName=function() return FName('WB_SliderWithEditableLabel_C') end} end,
+        SetRealValue=function(self,value) self.RealValue=value end,SetIsEnabled=function() end,
+        SetVisibility=function(self,v) self.visibility=v end},SLIDER)
+end
+local cooldownControl,pullControl=slider('Cooldown'),slider('PullStrength')
+local skillPage=game.stub('/Game/UserInterface/Play/GameRules/SkillRules/WB_SkillRules.WB_SkillRules_C',{CurrentSkillType=17,UIElements=array(function() end),OnParamSliderRealValueChanged=function() end})
+skillPage.UIElements[1],skillPage.UIElements[2]=cooldownControl,pullControl
+state.role,state.is_creative,state.is_playtest='host',false,false
+call('/Game/UserInterface/Play/GameRules/SkillRules/WB_SkillRules.WB_SkillRules_C:RefreshSkillRuleUI',skillPage)
+assert(cooldownControl.RealValue==4 and cooldownControl.visibility==nil,'Its cooldown: painted from its own row')
+assert(pullControl.visibility==1 and pullControl.RealValue==nil,'A row its type does not drive: collapsed, not painted')
+print('PASS: a registered ability\'s page shows only what its own type drives')

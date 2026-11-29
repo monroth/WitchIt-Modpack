@@ -235,8 +235,10 @@ return function(M)
         if not potato or not potato:IsA(StaticFindObject(POTATO_SKILL)) then return nil end
         return cost,potato
     end
-    -- (CanActivate is a native event: its answer is replaced by returning one, not passed in)
-    local function gate(skill)
+    -- Not enough stamina: no, among Core's gates (asked wherever the game asks a skill whether it can activate; any
+    -- mod's no wins - review 11-22: this mod answered the game's CanActivate itself). Off a vanilla session the
+    -- extra rules are none (M.extras), so it has no say there.
+    C.abilities.gate(function(skill)
         local cost,potato=costOf(skill)
         -- (a Cannonball's landing asks again; it was paid for when it started)
         if cost and skill:GetClass():GetFName():ToString()=='B_CannonballSkill_C' and skill.IsStomping then return end
@@ -246,11 +248,7 @@ return function(M)
             C.state(M.PKG,'Hunter '..name..' skill',potato.Stamina<cost and 'refused - not enough stamina for the rule\'s cost' or 'allowed')
         end
         if cost and potato.Stamina<cost then return false end
-    end
-    hooks.post(HUNTER..'B_BaseHunterSkill.B_BaseHunterSkill_C:CanActivate',gate)
-    for _,leaf in ipairs({'Melee/B_MeleeSkill.B_MeleeSkill_C','PowerBall/B_PowerBallSkill.B_PowerBallSkill_C'}) do
-        hooks.post(HUNTER..leaf..':CanActivate',gate)
-    end
+    end)
     -- Paid on the server, once an activation (a skill's own and its parents' hooks may both run).
     local paid={}
     local function pay(skill)
@@ -283,18 +281,18 @@ return function(M)
     -- her: fainter and fewer at the edge of its reach, more and brighter closer (witches see none).
     -- (user 11-20: barely seen - three times as bright as they were, and opaque and more at the edge)
     local E=R.packages.EffectKit
-    local sparks=E.pointers({path=E.WISPS,reach={speed=function(c) return 90+360*c end,drag=E.WISPS_DRAG},
-        rate=function(closeness)
+    -- (in bursts, as the witches' toward a prop: each flies from the chicken a little past her and fades by itself)
+    local sparks=E.pointers({path=E.WISPS,speed=function(c) return 90+360*c end,drag=E.WISPS_DRAG,period=.25,
+        spread=function(c) return 3+32*c end,length=function(d) return math.max(250,d+100) end,
+        params=function(closeness)
             local k=closeness*closeness
             local glow=3*1.4*(.4+1.6*k)
             return {SpawnRate=6+16*k,Color={R=1*glow,G=.62*glow,B=.12*glow,A=.75+.25*k}}
         end})
     local chickens={}
     hooks.post(CHICKEN..':TearUp',function(chicken) chickens[chicken:GetAddress()]=chicken end)
-    hooks.on('actor_end',function(actor)
-        chickens[actor:GetAddress()]=nil
-        sparks:close(actor:GetAddress())
-    end)
+    -- (a chicken that ends gets no more bursts: its targets are not aimed at again, and done forgets them)
+    hooks.on('actor_end',function(actor) chickens[actor:GetAddress()]=nil end)
     -- (and the witches' decoys: a chicken shouts at them too - without sparks a decoy was given away, user 11-21)
     local WITCHES={PAWN..'B_Witch.B_Witch_C',PAWN..'B_PropPawnPhysics.B_PropPawnPhysics_C','/Game/Blueprints/Skills/Witch/Decoy/B_DecoyWitch.B_DecoyWitch_C','/Game/Blueprints/Skills/Witch/Decoy/B_DecoyProp.B_DecoyProp_C'}
     local function stream(key,chicken,witch,closeness)
@@ -335,21 +333,10 @@ return function(M)
                 elseif not (chicken:IsA(StaticFindObject(DETECTION)) and extras.detectionSparks or not chicken:IsA(StaticFindObject(DETECTION)) and extras.chickenSparks) then
                 else
                     local radius=chicken:GetCheckRadius()
-                    -- (what it finds, by distance within its radius - user 11-21: a witch turned prop and a prop decoy's
+                    -- (what it finds: every target within its radius - user 11-21: a witch turned prop and a prop decoy's
                     -- prop were not among the actors touching its sphere)
-                    -- (in the log as it changes: what touches its sphere, and which targets are in its radius)
-                    local touching,inRadius={},{}
-                    local found={};chicken.Sphere:GetOverlappingActors(found,nil)
-                    local touched={}
-                    for _,a in ipairs(found) do
-                        a=R.valid(a)
-                        if a then touched[a:GetAddress()]=true;touching[#touching+1]=a:GetFullName():match('^(%S+)') end
-                    end
-                    for _,a in ipairs(targets) do if R.valid(a) then inRadius[#inRadius+1]=a:GetClass():GetFName():ToString()..(distance(chicken,a)<=radius and ' (in)' or ' (out)') end end
-                    table.sort(touching);table.sort(inRadius)
-                    C.state(M.PKG,'Chicken '..key,('radius %.0fm; touching: %s; witches and decoys: %s'):format(radius/100,table.concat(touching,', '),table.concat(inRadius,', ')))
                     for _,actor in ipairs(targets) do
-                        if R.valid(actor) and (touched[actor:GetAddress()] or distance(chicken,actor)<=radius) then
+                        if R.valid(actor) and distance(chicken,actor)<=radius then
                             stream(key..':'..actor:GetAddress(),chicken,actor,math.max(0,1-distance(chicken,actor)/radius))
                         end
                     end
@@ -361,10 +348,11 @@ return function(M)
     end)
 
     -- A power-up's lifetime: the game's own for 0; else this long until it goes (on every machine: the
-    -- countdown it shows reads its life span).
-    hooks.post('/Game/Blueprints/MagicRelicts/B_MagicRelict.B_MagicRelict_C:ReceiveBeginPlay',function(relict)
+    -- countdown it shows reads its life span). (Every power-up the game drops is a B_BasePickup - live 11-22 the
+    -- hook sat on the unused B_MagicRelict and the rule never applied: 7 s set, 30 s lived.)
+    hooks.post('/Game/Blueprints/Pickups/B_BasePickup.B_BasePickup_C:ReceiveBeginPlay',function(pickup)
         local life=M.extras().powerupLifetime
-        if life and life>0 then relict:SetLifeSpan(life) end
+        if life and life>0 then pickup:SetLifeSpan(life) end
     end)
     hooks.post(CORE..'B_GameMode.B_GameMode_C:GetPickupSpawnDelay',function(gm,out)
         local e=M.extras()
@@ -374,9 +362,15 @@ return function(M)
             out:set(least+(extra>0 and math.random(0,extra-1) or 0))
         end
     end)
-    hooks.post(CORE..'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',function(gm,out)
+    -- The rule's wait between rounds; a map vote keeps the game's longer one. The game answers 29 s when the next map is
+    -- voted (its options' map RandomMapCycle), else its 22 s (GAME.roundDelay): its answer says which. (TODO 322: it read
+    -- gm.MapVoteTimeNeeded, a local of the game's function, no member of the game mode.)
+    hooks.post(CORE..'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',function(_,out)
         local delay=M.extras().roundDelay
-        if M.extrasHost() and delay and delay~=GAME.roundDelay then out:set(math.max(delay,gm.MapVoteTimeNeeded and 29 or 1)) end
+        if M.extrasHost() and delay and delay~=GAME.roundDelay then
+            local game=out:get()
+            out:set(math.max(delay,game>GAME.roundDelay and game or 1))
+        end
     end)
     hooks.post(C.subsystem_paths.skills..':GetSkillCooldown',function(_,_,_,out)
         local minimum=M.extras().cooldownMin

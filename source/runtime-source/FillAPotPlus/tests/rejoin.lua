@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 local hooks,pre,events,timers={},{},{},{}
 local R={native={}}
 -- Like Runtime, several callbacks on one path all run, in registration order.
@@ -12,6 +13,8 @@ function R.after(ms,fn,survive)
     local t={ms=ms,fn=fn,survive=survive};timers[#timers+1]=t
     return function()t.cancelled=true end
 end
+-- (a match player state: the manager's row of a player)
+local function matchState(t) return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',t) end
 local mm={CurrentRound=1,Players={},IsMatchOver=false,TeamAStartsAsWitch=false}
 function mm:GetAddress()return 100 end
 function mm:GetWinnerForRound(first,out)
@@ -35,12 +38,15 @@ function mm:GetObjectiveMatchPlayerState(ps,out)
             set=function(_,v)out.ObjectiveMatchPlayerState=v end})
     end
 end
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',mm)
 local gm={ends=0}
 function gm:CheckEndMatchWitchesDead()end
 function gm:HandleEndMatch()self.ends=self.ends+1 end
 function gm:K2_GetActorLocation()return {}end
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameMode.B_ObjectiveGameMode_C',gm)
 local session={role='host',gs={State=2},gm=gm,mode='monroth.fap'}
 function session.gs:IsA()return false end
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',session.gs)
 local rules={}
 local players={}
 local S={INFINITE_LIVES=99,HEARTS=5,R=R,C={state=function() end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function()return session end},O='O/',CORE='Core/'}
@@ -66,12 +72,12 @@ function S.C.replicate(ps,key,value,index)
     if notify then notify({},ps,index) end
 end
 function S.new()
-    return {ScoreStatManager={},Initialize=function(self,id)self.PlayerId=id end}
+    return matchState{ScoreStatManager={},Initialize=function(self,id)self.PlayerId=id end}
 end
 function R.native.spawn()return {}end
 function StaticFindObject(path)
     if path=='/Script/Engine.Default__GameplayStatics' then
-        return {GetGameState=function(_,ps)return {CurrentRound=ps.nativeRound} end}
+        return game.stub('/Script/Engine.GameplayStatics',{GetGameState=function(_,ps)return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{CurrentRound=ps.nativeRound}) end})
     end
     assert(path=='Core/B_GameMode:K2_PostLogin')
     return function(_,pc)pc.parentCalls=(pc.parentCalls or 0)+1 end
@@ -80,7 +86,7 @@ local address=0
 local function player(id,team,lives)
     address=address+1
     local currentAddress=address
-    local ps={netId=id,nativeRound=mm.CurrentRound,ProductUserId='',OnlineSystemAccountName='',ObjectiveTeam=0,Team=2,IsReady=false}
+    local ps={netId=id,nativeRound=mm.CurrentRound,ProductUserId='',OnlineSystemAccountName='',ObjectiveTeam=0,Team=2}
     function ps:GetAddress()return currentAddress end
     function ps:IsA()return false end
     function ps:GetPlayerName()return 'same display name' end
@@ -93,9 +99,12 @@ local function player(id,team,lives)
         self.IsWitchTeam=false;self.SelectedTeam=self.Team
         self.Lives=m.Lives;self.IsDead=m.IsDead
     end
+    ps.IsReady=false
+    game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',ps)
     local pc={PlayerState=ps}
     ps.PlayerController=pc
     function pc:Possess(pawn)self.Pawn=pawn;hooks['/Script/Engine.Controller:Possess'](self)end
+    game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerController.B_ObjectivePlayerController_C',pc)
     return ps,pc
 end
 dofile('candidate/runtime-source/FillAPotPlus/rejoin.lua')(S)
@@ -119,14 +128,14 @@ local beforeInsert={};mm:GetObjectiveMatchPlayerState(selected,beforeInsert)
 assert(not beforeInsert.ObjectiveMatchPlayerState and not S.waiter(selected)
     and selected.ObjectiveTeam==1 and not selected.WantsToSpectate,
     'Native roster insertion must retain a selected lobby participant')
-mm.Players[selected.netId]={PlayerId=selected.netId,ObjectiveTeam=1,Lives=2}
+mm.Players[selected.netId]=matchState{PlayerId=selected.netId,ObjectiveTeam=1,Lives=2}
 assert(S.participant(selected)==mm.Players[selected.netId])
 for index,case in ipairs({{0,7,false},{0,255,false},{0,3,true},{0,0,true},{1,0,false}})do
     mm.IsMatchOver=false
     local team,lives,dead=table.unpack(case)
     local id='EOS|native-'..index
     mm.TeamAStartsAsWitch=team~=0
-    local m={PlayerId=id,ObjectiveTeam=2,Lives=lives,IsDead=dead,score=11}
+    local m=matchState{PlayerId=id,ObjectiveTeam=2,Lives=lives,IsDead=dead,score=11}
     mm.Players[id]=m
     local early=player(id,team,lives)
     assert(S.participant(early)==m,'Fresh login resolves native roster before account fields or attachment exist')
@@ -175,7 +184,7 @@ for _,startsAsWitch in ipairs({false,true}) do
         local wasWitch=objectiveTeam==witchTeam
         local oldLives=wasWitch and 1 or 0
         local id='half-'..tostring(startsAsWitch)..'-'..objectiveTeam
-        local m={PlayerId=id,ObjectiveTeam=objectiveTeam,Lives=oldLives,IsDead=false,HealthPercental=.25,score=17}
+        local m=matchState{PlayerId=id,ObjectiveTeam=objectiveTeam,Lives=oldLives,IsDead=false,HealthPercental=.25,score=17}
         mm.Players[id]=m
         local ps,pc=player(id,wasWitch and 0 or 1,oldLives)
         ps.ObjectiveMatchPlayerState=m;ps:InitializeFromMatchPlayerState()
@@ -211,7 +220,7 @@ for _,wasWitch in ipairs({false,true}) do
     mm.CurrentRound=1;mm.TeamAStartsAsWitch=wasWitch;mm.IsMatchOver=false
     local id='late-half-save-'..tostring(wasWitch)
     local oldLives=wasWitch and 1 or 0
-    local m={PlayerId=id,ObjectiveTeam=1,Lives=oldLives,IsDead=false,score=23}
+    local m=matchState{PlayerId=id,ObjectiveTeam=1,Lives=oldLives,IsDead=false,score=23}
     mm.Players[id]=m
     local ps,pc=player(id,wasWitch and 0 or 1,oldLives)
     ps.ObjectiveMatchPlayerState=m;ps:InitializeFromMatchPlayerState()
@@ -270,12 +279,12 @@ if toggle then toggle(pc) end -- Native toggle is also inert while CurrentRound>
 assert(newcomer.IsReadyObjectiveTeamSelection,'Mid-match Ready RPC must not re-quarantine the waiter')
 assert(newcomer.ObjectiveTeam==0 and newcomer.Team==2 and newcomer.IsReady,'Native mid-match team lock preserves readiness')
 -- An unassigned native row is also not a participant.
-mm.Players.unassigned={PlayerId='unassigned',ObjectiveTeam=0}
+mm.Players.unassigned=matchState{PlayerId='unassigned',ObjectiveTeam=0}
 local unassigned=player('unassigned',2,0)
 assert(S.participant(unassigned)==nil)
 -- No time limit: the place stays until the match ends; teardown forgets it.
 local ps,leaving=player('expiry',1,0)
-local m={PlayerId='expiry',ObjectiveTeam=2,Lives=0,IsDead=false}
+local m=matchState{PlayerId='expiry',ObjectiveTeam=2,Lives=0,IsDead=false}
 mm.Players.expiry=m;ps.ObjectiveMatchPlayerState=m;ps:InitializeFromMatchPlayerState()
 local host=player('host',0,10);host.ObjectiveTeam=1;host.Team=0
 players={host,newcomer}
@@ -304,7 +313,7 @@ assert(nextWorld.WantsToSpectate and nextWorld.ObjectiveTeam==0 and mm.Players.t
 assert(not nextWorld.IsReady,'A halftime waiter remains unready without blocking the next start')
 -- A guest who left the previous lobby can retain an unassigned native row.
 -- This was the live failure: its valid lookup defeated missing-row inference.
-local stale={PlayerId='prior-lobby',ObjectiveTeam=0}
+local stale=matchState{PlayerId='prior-lobby',ObjectiveTeam=0}
 mm.Players['prior-lobby']=stale
 local late,latepc=player('prior-lobby',2,0)
 login(gm,latepc);assert(S.waiter(late) and mm.Players['prior-lobby']==stale)
@@ -335,7 +344,7 @@ local newcomer,newpc=player('new-watcher',0,4)
 assert(login(gm,newpc)==true and not newpc.IsBeingKickedDueMatchHasStarted and S.waiter(newcomer),'A newcomer always watches')
 rules.rejoin=false
 local id='disabled-rejoin'
-mm.Players[id]={PlayerId=id,ObjectiveTeam=2,Lives=7,IsDead=false}
+mm.Players[id]=matchState{PlayerId=id,ObjectiveTeam=2,Lives=7,IsDead=false}
 local returning,pc=player(id,0,7)
 assert(login(gm,pc)==true and S.waiter(returning) and returning.ObjectiveTeam==0)
 assert(not pc.IsRejoiningMatch,'Disabled rejoin keeps the returning player outside the roster')

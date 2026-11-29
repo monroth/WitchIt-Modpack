@@ -1,3 +1,4 @@
+local game=dofile('review-tests/reflection/game.lua')
 -- Real Plus mode selection and login/gameplay callbacks. A native continuation
 -- must receive the original controller and OUT values in every vanilla mode.
 local base='candidate/runtime-source/FillAPotPlus/'
@@ -14,12 +15,13 @@ function R.valid(v)return v end
 local pref
 function R.settings(_,defaults)pref=defaults;pref.importedRules=true;return pref end
 function R.save_settings()end
-local options={GetAddress=function()return 17 end}
-local session={role='host',mode='vanilla',gi={UsedMatchOptions=options},gs={}}
+local options=game.stub('/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C',{GetAddress=function()return 17 end})
+local session={role='host',mode='vanilla',gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{UsedMatchOptions=options}),
+ gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{})}
 local S={INFINITE_LIVES=99,HEARTS=5,R=R,O='O/',CORE='Core/',MATCH='Match/',codec={}}
 S.C={memory={shown_by=function() end,on=function() return true end,register=function() end},session=function()return session end,on_playtest=function()end,on_session=function()end,
     files={read_json=function()end},net={watch=function()end,publish=function()end}}
-S.U={rules_tab=function()end,menu_entry=function()end}
+S.U={menu_entry=function()end}
 function S.path(folder,name,method)return folder..name..(method and ':'..method or '')end
 dofile(base..'tests/lib/scope.lua')(S)
 function S.manager()error('Vanilla hooks must not read the Plus match manager')end
@@ -31,8 +33,11 @@ function StaticFindObject()error('Vanilla login must not substitute the parent l
 local gm={}
 function gm:StartNewGame()error('Plus must not restart a vanilla round')end
 function gm:HandleEndMatch()error('Plus must not end a vanilla match')end
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameMode.B_ObjectiveGameMode_C',gm)
+local mm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',{})
 session.gm=gm
-dofile('candidate/runtime-source/Core/tests/lib/rules.lua')(S.R,S.C)
+S.RK=dofile('candidate/runtime-source/RulesKit/tests/lib.lua')(S.R,S.C)
+S.RK.tab=function() end
 dofile(base..'rules.lua')(S)
 dofile(base..'gameplay.lua')(S)
 -- (rejoin.lua, not under test here, tells the watching players.)
@@ -40,6 +45,7 @@ function S.waiter() end
 -- events.lua calls these neighbours; they are not under test here.
 function S.refreshHUD() error('Vanilla must not refresh the Plus HUD') end
 dofile(base..'events.lua')(S)
+assert(post[S.path(S.O,'B_ObjectivePlayerController','SetObjectiveTeam')],'The waiting text follows a player choosing a team (live 11-22: it did not)')
 local function callbacks(list,path,...)
     for _,fn in ipairs(list[path] or {})do
         assert(fn(...)==nil,'Vanilla native execution must not be consumed or overridden: '..path)
@@ -47,7 +53,8 @@ local function callbacks(list,path,...)
 end
 local ps={ObjectiveTeam=0,Team=2,Lives=0,IsReady=false}
 function ps:GetAddress()return 31 end
-local pc={PlayerState=ps}
+game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',ps)
+local pc=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerController.B_ObjectivePlayerController_C',{PlayerState=ps})
 local function unchanged(path,...)
     local out={}
     function out:get()return self.value end
@@ -70,7 +77,7 @@ for _,mode in ipairs({'vanilla','none','creative','B_HideAndSeekGameMode_C','B_O
             ps.ObjectiveTeam=returning and 1 or 0
             ps.Team=returning and 0 or 2
             ps.Lives=returning and 4 or 0
-            ps.ObjectiveMatchPlayerState=returning and {ObjectiveTeam=1,Lives=4} or nil
+            ps.ObjectiveMatchPlayerState=returning and game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',{ObjectiveTeam=1,Lives=4}) or nil
             local roster=ps.ObjectiveMatchPlayerState
             local path=S.path(S.O,'B_ObjectiveGameMode','K2_PostLogin')
             callbacks(pre,path,gm,pc)
@@ -87,11 +94,11 @@ for _,mode in ipairs({'vanilla','none','creative','B_HideAndSeekGameMode_C','B_O
             assert(not ps.WantsToSpectate and pc.IsRejoiningMatch==nil and pc.IsBeingKickedDueMatchHasStarted==nil)
         end
         for _,method in ipairs({'IsMatchIntact','IsMatchDead'})do
-            unchanged(S.path(S.O,'B_ObjectiveMatchManager',method),{},session.gs)
+            unchanged(S.path(S.O,'B_ObjectiveMatchManager',method),mm,session.gs)
         end
-        unchanged(S.path(S.O,'B_ObjectiveMatchManager','CanTeamSurrender'),{},1,session.gs)
-        unchanged(S.path(S.O,'B_ObjectiveMatchManager','GetObjectiveMatchPlayerState'),{},ps)
-        unchanged(S.path(S.O,'B_ObjectiveMatchManager','IsPlayerInMatch'),{},ps)
+        unchanged(S.path(S.O,'B_ObjectiveMatchManager','CanTeamSurrender'),mm,1,session.gs)
+        unchanged(S.path(S.O,'B_ObjectiveMatchManager','GetObjectiveMatchPlayerState'),mm,ps)
+        unchanged(S.path(S.O,'B_ObjectiveMatchManager','IsPlayerInMatch'),mm,ps)
         for _,method in ipairs({'GetHuntersCount','CheckIfAllPlayersAreReady','CanJoinAsMidgameHunter'})do
             unchanged(S.path(S.CORE,'B_GameMode',method),gm)
         end
@@ -105,7 +112,7 @@ for _,mode in ipairs({'vanilla','none','creative','B_HideAndSeekGameMode_C','B_O
         callbacks(post,S.path(S.O,'B_ObjectivePlayerState','SaveDataToMatchPlayerState'),ps)
         callbacks(post,'/Script/Engine.Controller:Possess',pc)
         callbacks(post,'/Script/Engine.NetPushModelHelpers:MarkPropertyDirtyFromRepIndex',{},ps,49)
-        callbacks(post,S.path(S.O,'B_ObjectiveMatchManager','TearDown'),{})
+        callbacks(post,S.path(S.O,'B_ObjectiveMatchManager','TearDown'),mm)
     end
 end
 assert(calls==20)

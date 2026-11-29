@@ -4,20 +4,25 @@ local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')
 return function(R,C,U)
     local schema=dofile(dir..'schema.lua')
     local D=dofile(dir..'document.lua')(R,schema,C.report.crc32)
-    local M={R=R,C=C,U=U,schema=schema,doc=D}
-    -- An ability a mod registered has rules of the game too: a group of its own skill type, with
-    -- the rows of the ability it starts from (so they are saved, shared and shown like the game's).
+    local RK=assert(R.packages.RulesKit,'Match Rules ++ needs RulesKit')
+    local M={R=R,C=C,U=U,RK=RK,schema=schema,doc=D}
+    -- An ability a mod registered has rules of the game too: a group named by its class path (its skill type is
+    -- this machine's only: it follows the order the mods register in - review 11-22 A7, kept rules of one ability
+    -- would land on another), with the rows of its base its own type drives (Core's: the others its class reads
+    -- from the parent's row - review B5, sliders that changed nothing), saved, shared and shown like the game's.
     C.abilities.on_register(function(spec,kind)
-        if D.index.skills[kind] then return end
-        local base=assert(D.index.skills[spec.base or 2],'no skill type to start from')
-        local group={category='skills',id=kind,label=spec.name,rows=base.rows}
+        local base=assert(D.byType('skills',spec.base),'no skill type to start from')
+        local own,rows={},{}
+        for _,name in ipairs(C.abilities.own(spec)) do own[name]=true end
+        for _,row in ipairs(base.rows) do if own[row.name:lower()] then rows[#rows+1]=row end end
+        local group={category='skills',id=spec.class,type=kind,label=spec.name,rows=rows,mod=true}
         schema.groups[#schema.groups+1]=group
         D.add_group(group)
     end)
     -- The game's rules of a group now (nil: an ability whose class is not loaded yet).
     function M.params(group)
         if group.property then return C.subsystem(group.category)[group.property] end
-        return C.abilities.params(group.id)
+        return C.abilities.params(group.type)
     end
     M.PKG='MatchRulesPlusPlus'
     M.CORE='/Game/Blueprints/Core/'
@@ -64,10 +69,10 @@ return function(R,C,U)
         local s=C.session()
         return M.extrasHost() or C.guest(s) and s.mode~='vanilla' and M.playing() and pawn:IsLocallyControlled()
     end
-    -- This mod's extra rules (Core's rules): those changed from the game's own, in force here.
+    -- This mod's extra rules (RulesKit's): those changed from the game's own, in force here.
     -- (asked every tick by every pawn: made again only when the rules or the session changed)
     local extras,extrasKey
-    C.rules.on_change(function(pkg) if pkg==M.PKG then extras=nil end end)
+    RK.on_change(function(pkg) if pkg==M.PKG then extras=nil end end)
     R.on('world_end',function() extras=nil end)
     function M.extras()
         local s=C.session()
@@ -77,8 +82,8 @@ return function(R,C,U)
         local out={}
         C.state(M.PKG,'Extra rules',playing and 'in force where they differ from the game\'s' or 'off - '..(s.role=='offline' and 'not in a session' or s.mode=='vanilla' and 'a vanilla session' or 'the creative editor is not in a playtest'))
         if playing then
-            for _,spec in ipairs(C.rules.specs(M.PKG)) do
-                local value=C.rules.get(M.PKG,spec.key)
+            for _,spec in ipairs(RK.specs(M.PKG)) do
+                local value=RK.get(M.PKG,spec.key)
                 if value~=spec.initial then out[spec.key]=value end
             end
         end
@@ -110,7 +115,7 @@ return function(R,C,U)
         if message:find('attempt to',1,true) then return 'The preset contains invalid rules.' end
         return message
     end
-    -- The extra rules are Core's rules of this mod, on the game's pages where their kind is.
+    -- The extra rules are this mod's rules in RulesKit, on the game's pages where their kind is.
     local pages={GlobalSliderList='general',HunterSliderList='hunters',WitchSliderList='witches'}
     local rules={}
     for _,spec in ipairs(schema.extras) do
@@ -118,8 +123,11 @@ return function(R,C,U)
         rules[#rules+1]={key=spec.key,label=spec.label,kind=spec.kind=='bool' and 'bool' or 'number',initial=spec.initial,
             min=spec.min,max=spec.max,step=spec.step,integer=spec.integer,sliderMin=spec.sliderMin,sliderMax=spec.sliderMax,page=page,help=spec.help}
     end
-    C.rules.declare(M.PKG,rules)
+    RK.declare(M.PKG,rules)
     for _,name in ipairs({'effects','decoys','pages','sharing','tab','marks'}) do dofile(dir..name..'.lua')(M) end
-    C.rules.on_change(function(pkg) if pkg==M.PKG and M.refreshEffects then M.refreshEffects() end end)
-    return {clean=D.clean,encode=D.encode,decode=D.decode,capture=M.capture,stage=M.stage,schema=schema.groups}
+    RK.on_change(function(pkg) if pkg==M.PKG and M.refreshEffects then M.refreshEffects() end end)
+    -- take_offers(fn): fn(name, doc) answers yes or no for each guest's offer that can be staged; yes: Match Rules ++
+    -- applies it as the host's Accept does. One taker.
+    return {clean=D.clean,encode=D.encode,decode=D.decode,capture=M.capture,stage=M.stage,schema=schema.groups,
+        take_offers=function(fn) M.taker=fn end}
 end
