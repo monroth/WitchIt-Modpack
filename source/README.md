@@ -1,6 +1,6 @@
 # Witch It+ mods — source
 
-Source code of the Witch It+ mods, as built for nightly 202611210204 (commit e3915ad8).
+Source code of the Witch It+ mods, as built for the release of 30.11.2026 (commit 156439da: nightly 202611210204 with three fixes).
 
 - `runtime-source/` — the Lua mods: Fill a Pot+, Match Rules ++, Editor tweaks, World edits (BaseWorldPlus), Pause,
   WindowKit, EffectKit. Each mod's tests are in its `tests/`.
