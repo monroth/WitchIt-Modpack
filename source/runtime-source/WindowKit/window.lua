@@ -47,6 +47,7 @@ return function(R, C, U, I, W)
     local PULL = 24   -- how far (px) the mouse moves with a tile held before its page comes out
     local windows, open, saved = {}, {}, nil
     local layer, layer_root   -- the windows' layer on the viewport (one per world)
+    local menu_layer, menu_layer_root   -- separate layer for opts.over_menu windows (stay visible over Pause/Tab)
     local TOP, touches = 1000000, 0   -- unfixed windows stack above every locked or anchored one, by last touch
     local pulled = {}   -- pages pulled out in this session (they stay out until put back)
     local focused   -- the one tool window whose page the marks in the world are of (none by itself)
@@ -92,13 +93,20 @@ return function(R, C, U, I, W)
     -- The local player of the current world (Core sets it once the world has one).
     local function pc() return R.valid(C.session().pc) end
     -- A window's host, over the whole layer; its slot there orders it.
-    local function window_host()
-        if not R.valid(layer) then layer, layer_root = U.overlay(pc(), 880) end
-        local widget, root = I.blank(pc())
-        local slot = layer_root:AddChildToCanvas(widget)
+    local function window_host(over_menu)
+        local root
+        if over_menu then
+            if not R.valid(menu_layer) then menu_layer, menu_layer_root = U.overlay(pc(), 880, {over_menu = true}) end
+            root = menu_layer_root
+        else
+            if not R.valid(layer) then layer, layer_root = U.overlay(pc(), 880) end
+            root = layer_root
+        end
+        local widget, wroot = I.blank(pc())
+        local slot = root:AddChildToCanvas(widget)
         slot:SetAnchors({Minimum = {X = 0, Y = 0}, Maximum = {X = 1, Y = 1}})
         slot:SetOffsets({Left = 0, Top = 0, Right = 0, Bottom = 0})
-        return widget, root, slot
+        return widget, wroot, slot
     end
     -- A window's place in the stack.
     local function depth(w) return w.locked and (w.rank or 0) or TOP + (w.touched or 0) end
@@ -455,7 +463,7 @@ return function(R, C, U, I, W)
             end
             R.log('WindowKit', 'Opening window %s (creates its widgets)', tostring(w.id))
             C.state('WindowKit', 'Window ' .. tostring(w.id), 'open')
-            local widget, root, layer_slot = window_host()
+            local widget, root, layer_slot = window_host(opts.over_menu)
             I.state(widget).window = w
             w.widget, w.layer_slot, w.state = widget, layer_slot, 'open'
             local tree = widget.WidgetTree
@@ -491,6 +499,7 @@ return function(R, C, U, I, W)
             fill()
             open[#open + 1] = w
             arrange()
+            if w.fit then w.fit() end
             input(true)
             if w.paint_icon then w.paint_icon() end
             if opts.focus and focus_left[w.id] ~= false then w.focus(true) end
@@ -618,7 +627,7 @@ return function(R, C, U, I, W)
                 C.state('WindowKit', 'Corner button ' .. tostring(w.id), wanted and 'shown' or 'hidden - ' .. (not opts.available() and 'the window is not available in this session' or 'no local player'))
             end
             if wanted and not present then
-                local widget, root = U.overlay(pc(), 870)
+                local widget, root = U.overlay(pc(), 870, opts.over_menu and {over_menu = true} or nil)
                 w.icon_widget = widget
                 local box
                 box, w.icon_slot = scaled(widget.WidgetTree, root, ICON_SCALE)
@@ -772,7 +781,7 @@ return function(R, C, U, I, W)
             w.icon_widget, w.icon_slot, w.icon_box, w.paint_icon = nil, nil, nil, nil
         end
         if release_wheel then release_wheel() end
-        open, saved, carried, release_wheel, layer, layer_root, focused = {}, nil, nil, nil, nil, nil, nil
+        open, saved, carried, release_wheel, layer, layer_root, menu_layer, menu_layer_root, focused = {}, nil, nil, nil, nil, nil, nil, nil, nil
         frame_brush, frame_colour, frame_looked = nil, nil, false
     end)
 end
