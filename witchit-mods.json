@@ -275,6 +275,7 @@
    "folders": [
     "FillAPotPlus"
    ],
+   "icon": "icons/fillapot-plus.png",
    "name": "Fill a Pot+",
    "sync": true,
    "tags": [
@@ -425,6 +426,7 @@
    "folders": [
     "MatchRulesPlusPlus"
    ],
+   "icon": "icons/matchrules-plus.png",
    "name": "Match Rules ++",
    "sync": true,
    "tags": [
@@ -553,6 +555,7 @@
    "folders": [
     "Pause"
    ],
+   "icon": "icons/pause.png",
    "name": "Pause",
    "sync": false,
    "tags": [
@@ -959,6 +962,7 @@
    "folders": [
     "BaseWorldPlus"
    ],
+   "icon": "icons/world-edits.png",
    "name": "World edits",
    "sync": true,
    "tags": [
