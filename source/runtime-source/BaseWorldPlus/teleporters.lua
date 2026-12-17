@@ -124,18 +124,9 @@ return function(R,C,U,MM)
                     end
                 end
             end})
-            local choice=P.cooked(P.el,'WB_ComboBoxWithLabel',P.box(P.content,446,40))
-            choice.DescriptiveLabel=FText('Look');choice.DescriptiveLabelText:SetText(choice.DescriptiveLabel)
-            choice.Options:Empty()
-            for index,label in ipairs(LOOKS) do choice.Options[index]=FText(label) end
-            choice:SetOptionIndex(first.look)
-            -- The native row keeps a third of its width empty and pads the combo; the dropdown follows the combo.
-            local combo=choice.ComboboxSizeSwitcher;local grid=combo:GetParent()
-            grid:SetColumnFill(0,.35);grid:SetColumnFill(1,.65);grid:SetColumnFill(2,0)
-            combo.Slot:SetPadding({Left=8,Right=0,Top=0,Bottom=0})
-            P.action(choice,{select=function()
-                if choice.SelectedOptionIndex~=first.look then P.change('look',choice.SelectedOptionIndex) end
-            end})
+            P.choice('Look',LOOKS,first.look+1,function(i)
+                if i-1~=first.look then P.change('look',i-1) end
+            end)
         end}
     -- Teleporters show in any session but a vanilla one (guests too: the zones the host makes act).
     local function active(s) return s.mode~='vanilla' and s.mode~='none' end

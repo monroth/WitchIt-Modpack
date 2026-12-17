@@ -1,6 +1,7 @@
 -- World edits: the edits a map makes to its base world (hidden scenery, source geometry), saved
 -- in the layout and applied with it for everyone in the session (the host sends them to its
--- guests), teleporters by marker blocks (teleporters.lua), and World Properties on every Creative map
+-- guests), teleporters, witch respawn points and starting cameras by marker blocks (teleporters.lua,
+-- respawns.lua, cameras.lua), and World Properties on every Creative map
 -- (world_properties.lua). Editing the hidden set goes
 -- through the API returned here (Editor tweaks' hide tool).
 local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')
@@ -11,7 +12,10 @@ local Store=dofile(dir..'store.lua')
 return function(R,C,U)
     local K=assert(R.packages.MapKit,'World edits needs MapKit')
     local files=Store.new(R)
-    dofile(dir..'teleporters.lua')(R,C,U,assert(R.packages.MapMarkers,'World edits needs MapMarkers'))
+    local MM=assert(R.packages.MapMarkers,'World edits needs MapMarkers')
+    dofile(dir..'teleporters.lua')(R,C,U,MM)
+    local respawns=dofile(dir..'respawns.lua')(R,C,MM)
+    local cameras=dofile(dir..'cameras.lua')(R,C,MM)
     dofile(dir..'world_properties.lua')(R,C)
     do
         local leaves=dofile(dir..'leaf_assets.lua')
@@ -99,7 +103,6 @@ return function(R,C,U)
     -- Restored source actors are the map's, not the layout's: the editor cannot change or save
     -- them, so while editing they do not collide (clicks reach what is behind an invisible wall);
     -- in Playtest and matches they do.
-    local MM=R.packages.MapMarkers
     local function collide(s)
         local on=not MM.editing()
         for _,actor in ipairs(s.spawned) do if R.valid(actor) then actor:SetActorEnableCollision(on) end end
@@ -264,7 +267,9 @@ return function(R,C,U)
     -- edit(row, hidden) and edit_group(rows, hidden) hide or show (only what changes).
     -- inventory(n): the n nearest scenery rows. on_change(fn(state)): after each change.
     -- Objects and Instances: what can be hidden and how (objects.lua, instances.lua).
-    return {ensure_edit=ensure_edit,edit=edit,edit_group=edit_group,inventory=inventory,
+    -- respawns: the witch respawn points (respawns.lua), for modes that respawn witches.
+    -- cameras: the starting cameras (cameras.lua).
+    return {respawns=respawns,cameras=cameras,ensure_edit=ensure_edit,edit=edit,edit_group=edit_group,inventory=inventory,
         lookup=lookup,key=row_key,on_change=function(fn) listeners[#listeners+1]=fn end,
         Objects=Objects,Instances=Instances}
 end

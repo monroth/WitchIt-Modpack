@@ -8,6 +8,10 @@ guests apply what it sends and never read host files):
 
 Edits of base-world teleporters are gone: hide the vanilla teleporter and place one instead.
 
+Marker blocks (Map markers kinds), each its own block record: teleporters (`teleporters.lua`, `monroth.teleport`)
+and witch respawn points (`respawns.lua`, `monroth.respawn`). A respawn point only stands on the map; a mode
+that respawns witches (Fill a Pot+) asks for the points through `respawns` in this package's API.
+
 Editing goes through the API this package returns (see the end of `package.lua`); the hide tool
 is the Editor tweaks package (`../EditorTweaks`).
 

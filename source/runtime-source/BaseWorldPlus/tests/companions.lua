@@ -9,8 +9,8 @@ import sys,glob;sys.path.insert(0,'tooling/LayoutExporter');import mapdata as m
 from switch_links import unpack
 from pathlib import Path
 for f in sorted(glob.glob('candidate/runtime-source/FillAPotPlus/bundled-maps/*/*.pl')):
-    g,r=m.split(m.parse(unpack(Path(f).read_bytes()))['sections']['blocks'][0]['bytes'])
-    print(Path(f).stem, r['map'][1].hex() if 'map' in r else '00')"]])
+    r=m.map_record(m.parse(unpack(Path(f).read_bytes())))
+    print(Path(f).stem, m._list(r).hex() if r else '00')"]])
 local count,edits=0,0
 for stem,hex in pipe:read('*a'):gmatch('(%S+) (%x+)') do
  local body=hex:gsub('%x%x',function(x) return string.char(tonumber(x,16)) end)

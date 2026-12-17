@@ -128,6 +128,18 @@
       "world-edits": "0.5.2-nightly.202612091208"
      },
      "sha256": "084703472e7520f235fe5b74edbb4c89be3bd07fb5e1fca1fd1530bcd241c385"
+    },
+    "0.5.2-nightly.202612172012": {
+     "folders": [
+      "EditorTweaks"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612172012",
+      "windowkit": "0.2.1-nightly.202612172012",
+      "world-edits": "0.5.2-nightly.202612172012"
+     },
+     "sha256": "7a4ab2ca2f8a177642881e9e492e81bea9209c246ab05a054f7f4fa44ca8921e"
     }
    }
   },
@@ -267,6 +279,24 @@
       "monroth/WitchIt-Core:core": "0.5.1-nightly.202612091208"
      },
      "sha256": "9bfa8b3bda5ab262807837a40dc30c091ae02c3683511b7992a8908b028381b0"
+    },
+    "0.1.1-nightly.202612172012": {
+     "api": [
+      "SPARK_STREAM",
+      "WISPS",
+      "WISPS_DRAG",
+      "niagara",
+      "params",
+      "pointers",
+      "remove"
+     ],
+     "folders": [
+      "EffectKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012"
+     },
+     "sha256": "eec8493e8cc3a6ebff631d5edd57333ac9230c01ce96571bb2a72e509812f883"
     }
    }
   },
@@ -547,6 +577,18 @@
       "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612091208"
      },
      "sha256": "b62fccdd8f6002a5dff0da7f2121f1b3e8d6900d94cafbf8418eccf3eab1c629"
+    },
+    "0.6.1-nightly.202612172012": {
+     "folders": [
+      "MatchRulesPlusPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.1-nightly.202612172012",
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:ruleskit": "0.1.0-nightly.202612172012",
+      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612172012"
+     },
+     "sha256": "3f98181ba552309c7c57a001753ef6b9790707cf27e9092b8193e5074ee2a363"
     }
    }
   },
@@ -652,6 +694,16 @@
       "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612091208"
      },
      "sha256": "46084e09176f5f72f8d0ce36d3f7fae1dd9e60cc9c07fa02002ddc605001000d"
+    },
+    "0.1.2-nightly.202612172012": {
+     "folders": [
+      "Pause"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612172012"
+     },
+     "sha256": "1c0736c14143d65c1e9e5275a879dc387a31fbcad08a483235d16b107e913ad4"
     }
    }
   },
@@ -954,11 +1006,54 @@
       "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612091208"
      },
      "sha256": "0750a0be78e853d28ed25b65d87f7b6af754d12b033d1e34f85da460daa4d177"
+    },
+    "0.2.1-nightly.202612172012": {
+     "api": [
+      "action",
+      "arrow",
+      "bare",
+      "button",
+      "carried",
+      "check_fields",
+      "choice",
+      "focused",
+      "icon",
+      "icons",
+      "list",
+      "main",
+      "number",
+      "numbers",
+      "on_hover",
+      "opened",
+      "out",
+      "outs",
+      "picture",
+      "pull_page",
+      "pullable",
+      "pullout",
+      "row",
+      "section",
+      "segments",
+      "stays_apart",
+      "tab",
+      "tile",
+      "toggle",
+      "under_mouse",
+      "window"
+     ],
+     "folders": [
+      "WindowKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612172012"
+     },
+     "sha256": "25edb78fa64b42032ab0837eb8bcf602f55e0dd320fcb3797ec9a7de3f61268e"
     }
    }
   },
   "world-edits": {
-   "description": "Hidden scenery, teleporters and map geometry of custom maps.",
+   "description": "Hidden scenery, teleporters, witch respawn points and map geometry of custom maps.",
    "folders": [
     "BaseWorldPlus"
    ],
@@ -1067,6 +1162,18 @@
       "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612091208"
      },
      "sha256": "197ba8fa4ce874da7d2bfcb286f259d90677b1ebd95516dd35f2355163ac4d31"
+    },
+    "0.5.2-nightly.202612172012": {
+     "folders": [
+      "BaseWorldPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.1-nightly.202612172012",
+      "monroth/WitchIt-Core:mapkit": "0.1.0-nightly.202612172012",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.1-nightly.202612172012",
+      "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612172012"
+     },
+     "sha256": "6b40c4cfe1c3ee73c1a221d59d648e30986871438610f52e651e2b81d1939dd1"
     }
    }
   }
