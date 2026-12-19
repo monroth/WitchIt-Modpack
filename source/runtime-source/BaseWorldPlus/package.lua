@@ -1,9 +1,8 @@
 -- World edits: the edits a map makes to its base world (hidden scenery, source geometry), saved
 -- in the layout and applied with it for everyone in the session (the host sends them to its
 -- guests), teleporters, witch respawn points and starting cameras by marker blocks (teleporters.lua,
--- respawns.lua, cameras.lua), and World Properties on every Creative map
--- (world_properties.lua). Editing the hidden set goes
--- through the API returned here (Editor tweaks' hide tool).
+-- respawns.lua, cameras.lua). Editing the hidden set goes through the API returned here (Editor tweaks'
+-- hide tool). (World Properties on every Creative map is Creative Tools' since 19.12.)
 local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')
 local Objects=dofile(dir..'objects.lua')
 local Instances=dofile(dir..'instances.lua')
@@ -16,7 +15,6 @@ return function(R,C,U)
     dofile(dir..'teleporters.lua')(R,C,U,MM)
     local respawns=dofile(dir..'respawns.lua')(R,C,MM)
     local cameras=dofile(dir..'cameras.lua')(R,C,MM)
-    dofile(dir..'world_properties.lua')(R,C)
     do
         local leaves=dofile(dir..'leaf_assets.lua')
         R.log('BaseWorldPlus','Asking for %d leaf assets of the base world',#leaves)

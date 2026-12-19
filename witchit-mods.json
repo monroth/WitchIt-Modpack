@@ -1108,6 +1108,18 @@
      },
      "sha256": "df36a65cff7b4f224339a1fd13ad43fbc89675735745a0a17aa4fe8fc6d43816"
     },
+    "0.5.2": {
+     "folders": [
+      "BaseWorldPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.3",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.0",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.1"
+     },
+     "sha256": "37e5f7c37d788646cefb4e835a8439df0ffdce82bd6c4cc16b3c60d99c4f766f"
+    },
     "0.5.2-nightly.202611300110": {
      "folders": [
       "BaseWorldPlus"
