@@ -132,7 +132,9 @@ C.state=C.state or function() end
 local RK={};dofile(base..'RulesKit/rulebook.lua')(R,C,RK)
 function RK.tab(fn) builds.rules=fn;return {} end
 function RK.open() opens=opens+1 end
-R.packages={RulesKit=RK}
+-- (Extra lives are Witch respawns': it asks how many, and is told of every change)
+local lives={told=0,set_extra=function(fn) R.extraLives=fn end,changed=function() R.livesTold=(R.livesTold or 0)+1 end}
+R.packages={RulesKit=RK,WitchRespawns={lives=lives}}
 dofile(base..'Core/game.lua')(R,C)
 local MRPP='MatchRulesPlusPlus'
 local guestRow
@@ -166,10 +168,10 @@ files['MatchRulesPlusPlus/presets/Old.json']={kept='old'}
 -- type drives its listed flag and cooldown).
 local nitroParams={}
 local NITRO='/Game/Example/B_Nitro.B_Nitro_C'
-local gates={}
+local gates,nitroRules={},{}
 C.abilities={on_register=function(fn) fn({class=NITRO,name='Nitro Hook',base=2,team='hunter'},17) end,
     own=function(spec) assert(spec.team=='hunter');return {'islisted','cooldown'} end,
-    params=function(kind) assert(kind==17);return nitroParams end,
+    params=function(kind) assert(kind==17);return nitroParams end,rules=function() return nitroRules end,
     gate=function(fn) gates[#gates+1]=fn end,shown=function() end}
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,C)
 local api=dofile(base .. 'MatchRulesPlusPlus/package.lua')(R,C,U)
@@ -300,6 +302,12 @@ gm.IsLiveRuleEditingAllowed=true
 RK.set(MRPP,'roundDelay',45)
 assert(RK.get(MRPP,'roundDelay')==45,'A live match applies extra rules at once')
 assert(published['ruleskit.rules'].MatchRulesPlusPlus.roundDelay==45,'Guests get the live change')
+-- Extra lives: none unless asked; from -4, without end, told to Witch respawns at each change.
+assert(R.extraLives()==0 and pages.extraLives=='witches')
+local told=R.livesTold
+RK.set(MRPP,'extraLives','infinite');assert(R.extraLives()=='infinite' and R.livesTold>told,'Extra lives reach the one who gives them')
+RK.set(MRPP,'extraLives',-4);assert(R.extraLives()==-4)
+RK.set(MRPP,'extraLives',0);assert(R.extraLives()==0)
 local liveDelay=out(22)
 call(CORE .. 'B_SeekGameMode.B_SeekGameMode_C:GetRoundEndTimerUntilRestart',gm,nil,liveDelay); assert(liveDelay:get()==45)
 -- A hunter with a Cannonball has the skill's air control; the extra rule is for the others.

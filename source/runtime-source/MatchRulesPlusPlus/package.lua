@@ -121,11 +121,18 @@ return function(R,C,U)
     for _,spec in ipairs(schema.extras) do
         local page=pages[spec.place] or type(spec.place)=='number' and 'skill:'..spec.place or spec.place
         rules[#rules+1]={key=spec.key,label=spec.label,kind=spec.kind=='bool' and 'bool' or 'number',initial=spec.initial,
-            min=spec.min,max=spec.max,step=spec.step,integer=spec.integer,sliderMin=spec.sliderMin,sliderMax=spec.sliderMax,page=page,help=spec.help}
+            min=spec.min,max=spec.max,step=spec.step,integer=spec.integer,sliderMin=spec.sliderMin,sliderMax=spec.sliderMax,infinite=spec.infinite,page=page,help=spec.help}
     end
     RK.declare(M.PKG,rules)
     for _,name in ipairs({'effects','decoys','pages','sharing','tab','marks'}) do dofile(dir..name..'.lua')(M) end
-    RK.on_change(function(pkg) if pkg==M.PKG and M.refreshEffects then M.refreshEffects() end end)
+    -- Extra lives are Witch respawns' to give: it asks how many are in force.
+    local lives=assert(R.packages.WitchRespawns,'Match Rules ++ needs Witch respawns').lives
+    lives.set_extra(function() return M.extras().extraLives or 0 end)
+    RK.on_change(function(pkg)
+        if pkg~=M.PKG then return end
+        if M.refreshEffects then M.refreshEffects() end
+        lives.changed()
+    end)
     -- take_offers(fn): fn(name, doc) answers yes or no for each guest's offer that can be staged; yes: Match Rules ++
     -- applies it as the host's Accept does. One taker.
     return {clean=D.clean,encode=D.encode,decode=D.decode,capture=M.capture,stage=M.stage,schema=schema.groups,

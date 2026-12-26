@@ -12,7 +12,10 @@ local json=dofile('candidate/runtime-source/WitchItRuntime/Scripts/json.lua')
 local codec=dofile(dir..'codec.lua')(json,dofile('candidate/runtime-source/MapMarkers/colour.lua').PINK)
 local mapdata=dofile('candidate/runtime-source/MapKit/mapdata.lua')
 local function marker(kind)
- local bytes=mapdata.join('',{[codec.ID]={version=codec.VERSION,data=codec.encode(codec.defaults({kind=kind}))}})
+ -- (a respawn point is World edits' marker, its own record)
+ local record=kind==1 and {[codec.ID]={version=codec.VERSION,data=codec.encode(codec.defaults({kind=kind}))}}
+  or {['monroth.respawn']={version=1,data='{"kind":"respawn"}'}}
+ local bytes=mapdata.join('',record)
  local values={};for i=1,#bytes do values[i]=bytes:byte(i) end
  return {PrimaryAssetId={PrimaryAssetName=kind==1 and 'Pot' or 'Respawn'},MaterialIndices=array(values)}
 end
@@ -24,7 +27,7 @@ local K={spec=function() return {} end,on_read=function(fn) S_read=fn end,manife
  keep=function(f,k,v) kept[f..'/'..k]=v end,kept=function(f,k) return kept[f..'/'..k] end}
 dofile('candidate/runtime-source/MapKit/blocks.lua')(R,K,mapdata)
 local S={path=function(folder,name,method) return tostring(folder)..name..':'..method end,dir=dir,F={},L={file='file',name='name'},codec=codec,text=function(v) return v end,
- carriers={{'/Game/Pot.Pot_C'},{'/Game/Respawn.Respawn_C'}},R=R,K=K,
+ carriers={'/Game/Pot.Pot_C'},RP={ID='monroth.respawn'},R=R,K=K,
  C={session=function() return {gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{IsCurrentlyInMatch=true,UsedMatchOptions=game.stub('/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C',{CustomMapSelected=true,LayoutData={file=file,name='Custom'}})})} end}}
 dofile('candidate/runtime-source/FillAPotPlus/tests/lib/scope.lua')(S)
 dofile(dir..'maps.lua')(S)

@@ -41,7 +41,6 @@ return function(S)
     end
     local specs={
         -- (the Custom Match screen's rows: the host's setup, not passed around with the rules - user 11-21)
-        number('lives','Witch Lives',1,255,1,4,{1,10},{infinite=true,setup=true,help='Slide to ∞ for unlimited lives, or type 1–255.'}),
         bool('uncapped','Uncapped teams',false,{setup=true,help='Teams may have more players than the Required Players per Team.'}),
         bool('single','Play only one round',false,{setup=true}),
         bool('extras','Unlock abilities and power-ups',false),
@@ -55,12 +54,13 @@ return function(S)
         bool('filledRevive','Revive at filled cauldrons',false,{help='Stand at a full cauldron to revive a random dead teammate.'}),
         number('revive','Revival time (s)',.01,nil,.5,3,{.5,30},{live=true,help='Two witches revive twice as fast.'}),
         number('potTime','Time added per filled cauldron (s)',0,nil,5,120,{0,600},{live=true,help='The game adds 2 minutes for each filled cauldron.'}),
+        number('halfPotTime','Time added per half-filled cauldron (s)',0,nil,5,0,{0,300},{live=true,help='Added when a cauldron gets a prop that does not fill it yet. The game adds nothing.'}),
         bool('scoutPowerup','Power-up at a scouted cauldron',false,{live=true,help='When a witch first finds out which prop a cauldron wants, a witch power-up appears over it.'}),
         {key='order',label='Winner priority',kind='text',initial='wins,time,pots,lives,props,kills',page='none',valid=function(v) return order(v)~=nil end},
         {key='off',label='Criteria left out',kind='text',initial='props,kills',page='none',valid=function(v) return off(v)~=nil end},
     }
     RK.declare(PKG,specs)
-    local TAB_KEYS={'extras','divinationOrb','propIndicator','propSparks','propSparksFrom','targetOffset','respawn','totems','filledRevive','revive','potTime','scoutPowerup'}
+    local TAB_KEYS={'extras','divinationOrb','propIndicator','propSparks','propSparksFrom','targetOffset','respawn','totems','filledRevive','revive','potTime','halfPotTime','scoutPowerup'}
     -- The host's own choices that are no match rules are the game's options themselves, read when
     -- asked (audit 11-20: they were copied into a table at hosting and patched by hand after): Team
     -- Choice the host sets (also from the in-game menu, which edits the next match's options), and
@@ -213,12 +213,11 @@ return function(S)
     R.on('world_end',function()
         remoteState=nil
         -- The Custom Match screen is cached across worlds; keep the rows it still shows.
-        for id,view in pairs(views) do if not R.valid(view.box) then views[id]=nil end end
+        for id,view in pairs(views) do if not R.valid(view.required) then views[id]=nil end end
     end)
     function S.endMatch() S.match=nil;S.publishRules() end
     -- The Plus rows show when the options the screen edits are Plus.
-    -- Off a vanilla server the screen is Fill a Pot's with Fill a Pot+'s own: its Witch lives where the
-    -- game's stands, and a second column at the right of the game's rows below it (Team Choice,
+    -- Off a vanilla server the screen is Fill a Pot's with Fill a Pot+'s own: a second column at the right of the game's rows below it (Team Choice,
     -- Uncapped teams, Play only one round). In any other mode the game's rows are as the game has them.
     -- The game's Required Players per Team and Team Choice: this mode shows their options itself.
     for _,control in ipairs({'Slider_RequiredPlayersPerTeam','ComboBox_TeamChoice'}) do
@@ -233,12 +232,8 @@ return function(S)
         -- (made only once the mode is chosen on this screen: another mode's screen stays as the game made it)
         if not view and not selected then list.SelectedOptionLabel:SetText(list.SelectedOption);return end
         if not view then
-            local parent=w.Slider_WitchLives:GetParent()
-            -- The second column (RulesKit's, made first: the rows placed after Witch Lives stand above it).
+            -- The second column (RulesKit's).
             local own=U.parts.native(RK.match_column(w),'VerticalBox')
-            -- (where the game's own Witch Lives stands, as on Fill a Pot)
-            local box=U.section(parent,{})
-            U.place_after(box,w.Slider_WitchLives)
             -- Required Players per Team, where the game's own stands: its usual 1 to 3 on the slider,
             -- any of 0 (an empty team: S.required) to 8 typed (16 players at most).
             local required=U.section(w.Slider_RequiredPlayersPerTeam:GetParent(),{})
@@ -247,12 +242,9 @@ return function(S)
                 value=math.tointeger(w.NextMatchOptions.RequiredPlayersPerTeam) or 1,
                 tooltip='Slide from 1 to 3, or type any number from 0 to 8.',
                 on_commit=function(v) w.NextMatchOptions.RequiredPlayersPerTeam=v;w:LoadCustomMatchOptions() end})
-            local lives,paintLives=RK.rows(box,PKG,{'lives'})
-            -- (their fields as wide as a number needs: the cell less a margin at the right)
-            for _,row in ipairs({requiredRow,lives[1]}) do
-                local slot=row.InputField.Slot;local p=slot.Padding
-                slot:SetHorizontalAlignment(0);slot:SetPadding({Left=p.Left,Top=p.Top,Right=120,Bottom=p.Bottom})
-            end
+            -- (its field as wide as a number needs: the cell less a margin at the right)
+            local slot=requiredRow.InputField.Slot;local p=slot.Padding
+            slot:SetHorizontalAlignment(0);slot:SetPadding({Left=p.Left,Top=p.Top,Right=120,Bottom=p.Bottom})
             local column=own
             -- The game's Team Choice, which in this mode is the side the first team takes in the first
             -- round: the game's option (0 Random, 1 Free: the players choose; as measured live, the
@@ -261,20 +253,15 @@ return function(S)
             local _,setSide=U.combo(column,{label='First Round Side',options=sides,value=w.NextMatchOptions.TeamSwitchingOption,
                 on_change=function(v) w.NextMatchOptions.TeamSwitchingOption=v;w:LoadCustomMatchOptions();S.sideChanged() end})
             local choices,paintChoices=RK.rows(column,PKG,{'uncapped','single'})
-            view={box=box,required=required,setRequired=setRequired,setSide=setSide,right=own,
-                paint=function() paintLives();paintChoices() end};views[id]=view
-            for _,c in ipairs(choices) do lives[#lives+1]=c end
-            U.navigate(lives)
+            view={required=required,setRequired=setRequired,setSide=setSide,right=own,paint=paintChoices};views[id]=view
+            U.navigate(choices)
         end
         view.paint()
-        view.box:SetVisibility(selected and 0 or 1)
         view.required:SetVisibility(selected and 0 or 1)
         view.setRequired(math.tointeger(w.NextMatchOptions.RequiredPlayersPerTeam) or 1)
         view.setSide(w.NextMatchOptions.TeamSwitchingOption)
         view.right:SetVisibility(selected and 0 or 1)
-        if selected then
-            for _,control in ipairs({w.Slider_WitchLives,w.Slider_RequiredPlayersPerTeam}) do control:SetVisibility(1) end
-        end
+        if selected then w.Slider_RequiredPlayersPerTeam:SetVisibility(1) end
         -- The list shows the mode's name: Fill a Pot+ off a vanilla server. Only the caption: the
         -- game knows its modes by the chosen option's text, which stays its own.
         list.SelectedOptionLabel:SetText(selected and FText(label) or list.SelectedOption)

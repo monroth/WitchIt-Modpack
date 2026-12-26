@@ -67,7 +67,7 @@ return function(R,schema,crc32)
         for category in pairs(p.native) do assert(schema.collections[category],'Unknown rule collection') end
         for category in pairs(schema.collections) do
             local rows,seen=p.native[category],{}
-            assert(type(rows)=='table' and #rows<=32,'Invalid rule collection')
+            assert(type(rows)=='table' and #rows<=256,'Invalid rule collection')
             local count=0
             for key in pairs(rows) do
                 count=count+1

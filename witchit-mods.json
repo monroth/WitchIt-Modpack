@@ -190,6 +190,24 @@
      },
      "sha256": "6a9ba3777baa216aa11b969b8edf50585bfd2b80adc582555a396f8b9d79cf21"
     },
+    "0.1.1": {
+     "api": [
+      "SPARK_STREAM",
+      "WISPS",
+      "WISPS_DRAG",
+      "niagara",
+      "params",
+      "pointers",
+      "remove"
+     ],
+     "folders": [
+      "EffectKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.5"
+     },
+     "sha256": "eec7c09c01b708d544daf4ec2cefdd41abbf44b7de1f43275133d767f0cdf4f2"
+    },
     "0.1.1-nightly.202611300110": {
      "api": [
       "SPARK_STREAM",
@@ -374,6 +392,22 @@
      },
      "sha256": "b1d7c39d37c61a0927d39533a6880734bcda09857c090445d7dbcbbbd37db4b9"
     },
+    "0.6.1": {
+     "folders": [
+      "FillAPotPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.5",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:ruleskit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.3",
+      "witch-respawns": "0.1.* >=0.1.0",
+      "world-edits": "0.5.* >=0.5.3"
+     },
+     "sha256": "e77b86c581d747f3cfcf0cd6dacb59a20d859c21e7ecd99fa588a946d3cfca89"
+    },
     "0.6.1-nightly.202611300110": {
      "folders": [
       "FillAPotPlus"
@@ -517,6 +551,19 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
      },
      "sha256": "1d61b6bd9142e7353f2b15c59da9e681f80ca49860bfad4f339bf8d67a180a09"
+    },
+    "0.6.1": {
+     "folders": [
+      "MatchRulesPlusPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.5",
+      "monroth/WitchIt-Core:ruleskit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.2",
+      "witch-respawns": "0.1.* >=0.1.0"
+     },
+     "sha256": "a4115ceb7912aee8cda121063feedffbe4bdae93e81c08e7b192c8300c183570"
     },
     "0.6.1-nightly.202611300110": {
      "folders": [
@@ -1052,8 +1099,45 @@
     }
    }
   },
+  "witch-respawns": {
+   "description": "Library for mods and maps: where witches come back after they die, and how many times. Adds the respawn point marker to the map editor.",
+   "folders": [
+    "WitchRespawns"
+   ],
+   "name": "Witch respawns",
+   "sync": false,
+   "tags": [
+    "technical",
+    "creative"
+   ],
+   "versions": {
+    "0.1.0": {
+     "api": [
+      "lives",
+      "lives.active",
+      "lives.changed",
+      "lives.infinite",
+      "lives.left",
+      "lives.on_change",
+      "lives.ordinary",
+      "lives.set_extra",
+      "lives.total"
+     ],
+     "folders": [
+      "WitchRespawns"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.5",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.3"
+     },
+     "sha256": "a2851bf2e1faaa7c19a48a792cb17465e18eef00086d937711db7c97a460c35e"
+    }
+   }
+  },
   "world-edits": {
-   "description": "Hidden scenery, teleporters, witch respawn points and map geometry of custom maps.",
+   "description": "Hidden scenery, teleporters and map geometry of custom maps.",
    "folders": [
     "BaseWorldPlus"
    ],
@@ -1186,6 +1270,19 @@
       "monroth/WitchIt-Core:worldkit": "0.2.1-nightly.202612172012"
      },
      "sha256": "6b40c4cfe1c3ee73c1a221d59d648e30986871438610f52e651e2b81d1939dd1"
+    },
+    "0.5.3": {
+     "folders": [
+      "BaseWorldPlus"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.5",
+      "monroth/WitchIt-Core:mapkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:mapmarkers": "0.2.* >=0.2.2",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.3",
+      "witch-respawns": "0.1.* >=0.1.0"
+     },
+     "sha256": "3d15267f2093d6117a55d22d8fc1161a0cb18ed738b9795a5f65e37464aadbbf"
     }
    }
   }

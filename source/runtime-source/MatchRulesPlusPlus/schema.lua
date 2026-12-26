@@ -71,6 +71,7 @@ M.extras = {
     {key='deadDecoyCooldown', place=7, label='Dead witch decoy cooldown (s)', min=.1, step=1, initial=8, sliderMin=1, sliderMax=30},
     {key='keepAbandoned', kind='bool', place=11, label='Keep abandoned props', initial=false},
     {key='possessionLifetime', place=11, label='Abandoned prop lifetime (s)', min=.1, step=.5, initial=5, sliderMin=1, sliderMax=60},
+    {key='extraLives', place='WitchSliderList', label='Extra lives', help='How many more times a dead witch comes back, at a respawn point of the map; ∞: always. In Fill a Pot added to Witch Lives (type down to -4 for fewer). Not in Imposturous.', min=-4, max=250, step=1, integer=true, infinite=true, initial=0, sliderMin=0, sliderMax=10},
     {key='propForce', place='WitchSliderList', label='Prop push strength multiplier', min=.01, step=.05, initial=1, sliderMin=0.05, sliderMax=3},
     {key='propAirForce', place='WitchSliderList', label='Prop push strength in air multiplier', min=.01, step=.05, initial=1, sliderMin=0.05, sliderMax=3},
     {key='propMaxSpeed', place='WitchSliderList', label='Prop speed limit multiplier', min=.01, step=.05, initial=1, sliderMin=0.05, sliderMax=3},

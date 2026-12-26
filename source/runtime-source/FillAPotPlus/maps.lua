@@ -31,13 +31,13 @@ return function(S)
         local info={pots=0,respawns=0,classes=0}
         for _,block in ipairs(blocks) do
             local r=block.records[S.codec.ID]
-            local marker=r and S.codec.decode(r.data)
-            for _,path in ipairs(marker and S.carriers[marker.kind] or {}) do
-                if block.name==path:match('%.(.+)$'):gsub('_C$','') then
-                    if marker.kind==1 then info.pots=info.pots+1 elseif marker.kind==2 then info.respawns=info.respawns+1 end
-                    break
+            if r and S.codec.decode(r.data) then
+                for _,path in ipairs(S.carriers) do
+                    if block.name==path:match('%.(.+)$'):gsub('_C$','') then info.pots=info.pots+1;break end
                 end
             end
+            -- (Witch respawns' markers: only its marker writes the record)
+            if block.records[S.RP.ID] then info.respawns=info.respawns+1 end
         end
         local seen={}
         for _,name in ipairs(props) do
@@ -84,7 +84,9 @@ return function(S)
             holder.MapData[F.file]=FName(row.id)
             row.name=d.name or S.text(holder.MapData[F.name])   -- (else the game's own name of that level)
             holder.MapData[F.name]=FText(row.name)
-            holder.MapData[F.objective]=true;holder.MapData[F.builtin]=false
+            -- (not one of the game's own Fill a Pot maps: of those it takes one at random for its mode - marked as one,
+            -- ours came up in a plain Fill a Pot as levels without a pot, TODO 418. This mode's list adds them itself.)
+            holder.MapData[F.objective]=false;holder.MapData[F.builtin]=false
             holder.LayoutData[L.name]=row.name;holder.LayoutData[L.file]=row.file
             holder.LayoutData[L.map]=leaf(d.world);holder.LayoutData[L.type]=1
             holder.LayoutData[L.screenshot]=S.dir..'bundled-maps/'..d.preview
@@ -148,8 +150,15 @@ return function(S)
     function S.layoutData(row)
         return C.session().gi.MapManager.LayoutDataByFileName:Find(row.file):get()
     end
-    function S.playable(info)
-        return not info or (info.pots>=3 and info.respawns>0 and info.classes>=info.pots+1)
+    local function levelOf(file)
+        local row=byId[key(file)]
+        if row then return row.world end
+        local layouts=C.session().gi.MapManager.LayoutDataByFileName
+        return layouts:Contains(file) and S.text(layouts:Find(file):get()[L.map]) or nil
+    end
+    -- (its witches come back at points of its own, else at its level's)
+    function S.playable(info,file)
+        return not info or info.pots>=3 and info.classes>=info.pots+1 and (info.respawns>0 or S.RP.known(levelOf(file))~=nil)
     end
     function S.catalogue()
         local pools={vanilla={},official={},featured={},custom={}}
@@ -200,7 +209,7 @@ return function(S)
     local function describe(info)
         local label=S.calc.quantity(info)
         return {label=label,details='Cauldrons to win / total: '..label..
-            (info.stock and '\nOriginal Fill a Pot map' or info.respawns and '\nWitch respawn markers: '..info.respawns or '')}
+            (info.stock and '\nOriginal Fill a Pot map' or '\nWitch respawn points: '..(info.respawns>0 and info.respawns or 'the level\'s own'))}
     end
     local function card(w,row,current)
         local layout=row.kind=='stock' and S.asset(buttonClass):GetCDO().LayoutData or S.layoutData(row)
@@ -211,7 +220,7 @@ return function(S)
     -- Core builds this mode's Custom Maps tab; Fill a Pot+ says which maps play and labels them.
     local spec=K.spec(S.codec.ID)
     spec.custom_maps=true
-    function spec.playable(file) return S.playable(counts(file)) end
+    function spec.playable(file) return S.playable(counts(file),file) end
     -- The modpack's maps are on the Official Maps tab.
     function spec.own(file) return bundle(file)~=nil end
     function spec.annotate(file,button) local info=counts(file);quantities[button:GetAddress()]=info and describe(info) or nil end
@@ -330,10 +339,7 @@ return function(S)
         if row then S.selectMap(options,row);K.opening(gi,options) end
     end)
     local function observe(info)
-        local markers=S.markers();local pots,starts=0,0
-        for _,row in ipairs(markers) do
-            if row.info.kind==1 then pots=pots+1 elseif row.info.kind==2 then starts=starts+1 end
-        end
+        local pots,starts=#S.markers(),#S.RP.markers()
         local classes=0
         for _,group in pairs(S.propGroups(S.categories())) do if #group.props>=2 then classes=classes+1 end end
         K.keep(info.layout_id,KEY,{pots=pots,respawns=starts,classes=classes})

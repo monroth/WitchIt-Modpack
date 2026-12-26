@@ -51,14 +51,14 @@ local function node()
 end
 local gs=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',{CurrentRound=1,State=0,CauldronTarget=3,FilledCauldronColors={}})
 local mm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',{CurrentRound=1})
-local rules={lives=10,startReady=true,uncapped=true}
+local rules={startReady=true,uncapped=true}
 local function player(t) return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',t) end
-local ps=player{Team=0,Lives=10,ObjectiveTeam=1,IsReadyObjectiveTeamSelection=false,IsReady=false}
+local ps=player{Team=0,ObjectiveTeam=1,IsReadyObjectiveTeamSelection=false,IsReady=false}
 local players={ps}
 local ui=game.stub('/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C',{})
 local session={role='host',gs=gs,mode='monroth.fap'}
 local published,created={},{}
-local S={INFINITE_LIVES=99,HEARTS=5,O='objective/',CORE='core/',ceiling=3,U=setmetatable({},{__index=function() error('text-list HUD must be deleted') end})}
+local S={O='objective/',CORE='core/',ceiling=3,U=setmetatable({},{__index=function() error('text-list HUD must be deleted') end})}
 S.R={native={},post=hook,valid=function(v) return v and not v.dead and v end,
     on=function(e,fn) events[e]=events[e] or {};table.insert(events[e],fn) end}
 S.C={state=function() end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function() return session end,net={
@@ -87,16 +87,8 @@ StaticFindObject=function(path)
     return gameplayStatics
 end
 dofile('candidate/runtime-source/FillAPotPlus/hud.lua')(S)
-local life=node();life.VerticalBox_0=node()
-life.GetOwningPlayer=function() return game.stub('/Game/Blueprints/Player/B_PlayerController.B_PlayerController_C',{PlayerState=ps}) end
-local top,image,canvas=node(),node(),node()
-top.WidgetTree={RootWidget=canvas};canvas:AddChild(image);life.VerticalBox_0:AddChild(top)
-local lifePath='/Game/UserInterface/ObjectiveMode/WB_LifeBlock.WB_LifeBlock_C:'
-fire(lifePath..'Construct',life)
-assert(#created==0,'Construct precedes HUDUserWidget publication')
-local health=game.stub('/Script/UMG.TextBlock',{Font={},ColorAndOpacity={},ShadowColorAndOpacity={},ShadowOffset={}})
-ui.HUDUserWidget=game.stub('/Game/UserInterface/HUD/WB_HUD.WB_HUD_C',{HealthBar=game.stub('/Game/UserInterface/HUD/HealthBar/WB_HealthBar.WB_HealthBar_C',{Health=health})})
-local w=node();w.WidgetTree={};w.CauldronBlock=node();w.WB_CauldronProgress=node();w.WB_LifeBlock=life
+ui.HUDUserWidget=game.stub('/Game/UserInterface/HUD/WB_HUD.WB_HUD_C',{})
+local w=node();w.WidgetTree={};w.CauldronBlock=node();w.WB_CauldronProgress=node()
 local parent=node();parent:AddChild(w.CauldronBlock);ui.HUDUserWidget.ObjectiveHud=w
 local objective='/Game/UserInterface/ObjectiveMode/WB_ObjectiveHudExtension.WB_ObjectiveHudExtension_C:'
 -- A native WB_CauldronBlock card (PROBE13): CanvasPanel > Overlay > {Border, VerticalBox >
@@ -120,12 +112,7 @@ local function rebuild(count,hud)
     fire(objective..'RefreshCauldronBlock',hud)
 end
 rebuild(5)
-assert(parent.translation.Y==0 and #created==1)
-local counter=created[1].widget
-assert(counter:GetParent()==canvas and counter.text=='10' and counter.visibility==4)
-assert(counter.Font==health.Font and counter.ShadowOffset==health.ShadowOffset)
-assert(counter.Slot.LayoutData.Offsets.Left==-22 and counter.Slot.LayoutData.Offsets.Top==40)
-assert(counter.Slot.LayoutData.Alignment.X==.5 and counter.Slot.auto)
+assert(parent.translation.Y==0 and #created==0)
 rebuild(6);assert(parent.translation.Y==-60 and #w.CauldronBlock.children==6)
 rebuild(7);assert(#w.CauldronBlock.children==7)
 parent.height=1000;rebuild(10)
@@ -148,7 +135,7 @@ names[#names].width=40;longCard.width=nil;S.refreshHUD()
 assert(grid.minWidth==242,'a shorter new name never moves the left column (PROBE17)')
 -- A replacement HUD (respawn, second half) gets its own columns; the old grid is never read (PROBE13).
 local grid1=w.CauldronBlock.children[1];grid1.dead=true;parent.dead=true
-local w2=node();w2.WidgetTree={};w2.CauldronBlock=node();w2.WB_CauldronProgress=node();w2.WB_LifeBlock=life
+local w2=node();w2.WidgetTree={};w2.CauldronBlock=node();w2.WB_CauldronProgress=node()
 local parent2=node();parent2:AddChild(w2.CauldronBlock);parent2.height=1000
 rebuild(10,w2)
 assert(#w2.CauldronBlock.children==1 and w2.CauldronBlock.children[1].children[1].column==1,'the replacement HUD is rebuilt into columns')
@@ -156,11 +143,6 @@ parent.dead=nil
 local built=#created
 for _=1,10 do S.refreshHUD() end
 assert(#created==built,'ordinary state changes reuse the native tree')
-ps.Lives=5;S.refreshHUD();assert(counter.visibility==2)
-ps.Lives=7;S.refreshHUD();assert(counter.text=='7' and counter.visibility==4)
-rules.lives='infinite';S.refreshHUD();assert(life.visibility==1 and counter.visibility==2)
-rules.lives=10;ps.Team=1;S.refreshHUD();assert(life.visibility==1)
-ps.Team=0
 local status=node();status.BalanceTeamSelection=node()
 status.Get_BalanceTeamSelection_Text_0=function() return 'native balance' end
 ui.TeamSelectionObjectiveWidget=status
@@ -207,13 +189,13 @@ gs.CurrentRound=1;mm.CurrentRound=1
 session.role='client'
 local function message(topic,value) for _,fn in ipairs(watchers[topic]) do fn(value) end end
 session.role='client'
-message('fap.hud',{round=1,infinite=true,ceiling=3,reason='Waiting for players'})
-assert(life.visibility==1 and status.BalanceTeamSelection.text=='Waiting for players')
+message('fap.hud',{round=1,ceiling=3,reason='Waiting for players'})
+assert(status.BalanceTeamSelection.text=='Waiting for players')
 -- Host metadata can precede activation; the session's change to the mode (events.lua) then
 -- paints the retained HUD.
-session.mode='vanilla';message('fap.hud',{round=1,infinite=false,ceiling=3,reason='Starting match'})
+session.mode='vanilla';message('fap.hud',{round=1,ceiling=3,reason='Starting match'})
 session.mode='monroth.fap';S.refreshHUD()
-assert(life.visibility==0 and status.BalanceTeamSelection.text=='Starting match')
+assert(status.BalanceTeamSelection.text=='Starting match')
 -- A guest can show its native lobby before the activation snapshot arrives.
 session.mode='vanilla'
 local coldStatus=node();coldStatus.BalanceTeamSelection=node()
@@ -221,7 +203,7 @@ coldStatus.Get_BalanceTeamSelection_Text_0=function() return 'native balance' en
 ui.TeamSelectionObjectiveWidget=coldStatus
 fire('/Game/Blueprints/UserInterface/B_IngameUIManager.B_IngameUIManager_C:ShowTeamSelectionObjective',ui)
 assert(coldStatus.BalanceTeamSelection.text==nil,'inactive Plus never paints native UI')
-message('fap.hud',{round=1,infinite=false,ceiling=3,reason='Waiting for ready players'})
+message('fap.hud',{round=1,ceiling=3,reason='Waiting for ready players'})
 assert(coldStatus.BalanceTeamSelection.text==nil)
 session.mode='monroth.fap';S.refreshHUD()
 assert(coldStatus.BalanceTeamSelection.text=='Waiting for ready players')
@@ -230,4 +212,4 @@ session.mode='creative';S.refreshHUD();assert(bars==previous)
 session.mode='monroth.fap'
 for _,fn in ipairs(events.world_end) do fn() end
 assert(S.hudPolicy()==nil)
-print('PASS old native cards, 5/6/7/10 pots, seven-row overflow, DPI fit, heart counter, status and guest facts')
+print('PASS old native cards, 5/6/7/10 pots, seven-row overflow, DPI fit, status and guest facts')

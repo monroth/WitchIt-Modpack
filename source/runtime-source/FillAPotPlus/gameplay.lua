@@ -1,11 +1,6 @@
 return function(S)
     local R,C=S.R,S.C
     local O=S.O
-    -- The lives a witch starts a half with (rejoin.lua): the match's rule.
-    function S.halfLives(witch)
-        if not witch then return 0 end
-        local lives=S.rules().lives;return lives=='infinite' and S.INFINITE_LIVES or lives
-    end
     -- With a choice of sides, team 1 is the witch side of the first round.
     S.onMatchHost.post(S.path(O,'B_ObjectiveMatchManager','RandomizeTeamAStartsAsWitch'),function(mm)
         C.state('FillAPotPlus','Side choice',S.rules().roleChoice and 'on - team 1 starts as witches' or 'off - the game picks who starts as witches')
@@ -26,8 +21,6 @@ return function(S)
         S.allowSkills()
         gm.JoinAsHunter=false
         gm.SpectatorPawn=S.asset(S.path(O,'B_ObjectiveSpectator'))
-        C.replicate(gs,'MaxLives',S.infinite(rules) and 0 or math.min(S.HEARTS,rules.lives),S.REP.state.MAX_LIVES)
-        gs:OnRep_MaxLives()
     end
     -- Play only one round: the end of the first round is the end of the match (the game then
     -- starts a new match: team selection, the map vote).
@@ -78,31 +71,7 @@ return function(S)
             end
         end
     end)
-    S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','HandleStartMatchOverride'),function(gm)
-        S.applyGameplay()
-        local lives=S.halfLives(true)
-        for _,ps in ipairs(S.players()) do
-            if C.side(ps)=='witch' and not ps.IsPendingDisconnect and not S.waiter(ps) then
-                C.replicate(ps,'Lives',lives,S.REP.player.LIVES);ps.ObjectiveMatchPlayerState.Lives=lives
-            end
-        end
-    end)
-    S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','CheckWitchesAlive'),function(gm,out)
-        C.state('FillAPotPlus','Infinite lives',not S.infinite() and 'off - the lives rule is a number' or 'on - witches never run out')
-        if not S.infinite() then return end
-        local alive=false
-        for _,ps in ipairs(S.players()) do
-            -- (the witch TEAM, dead witches too - a death changes Team, not IsWitchTeam, which the host keeps right:
-            -- C.side is the side a player plays now; audit 11-20, read through C.side a dead witch was left out)
-            if ps.IsWitchTeam and not ps.IsPendingDisconnect and not S.waiter(ps) then
-                C.replicate(ps,'Lives',S.INFINITE_LIVES,S.REP.player.LIVES);ps.ObjectiveMatchPlayerState.Lives=S.INFINITE_LIVES;alive=true
-            end
-        end
-        if alive then out:set(true) end
-    end)
-    S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','GetTotalWitchesLives'),function(gm,out)
-        if S.infinite() then out:set(0) end
-    end)
+    S.onMatchHost.post(S.path(O,'B_ObjectiveGameMode','HandleStartMatchOverride'),S.applyGameplay)
     S.onMatchHost.post(S.path(S.CORE,'B_GameMode','CanJoinAsMidgameHunter'),function(gm,out)
         out:set(false)
     end)

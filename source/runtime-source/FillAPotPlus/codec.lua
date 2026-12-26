@@ -1,15 +1,14 @@
 -- Fill a Pot+ map data (version 2), JSON.
 --   On a carrier block, the record `monroth.fap`: one marker -
 --     {"kind":"cauldron","colour":[r,g,b],"down":32,"up":32,"radius":2500,"excluded":["/Game/...C",...]}
---     {"kind":"respawn"}
 --   In the map record, the record `monroth.fap`: the map's own settings, once (user 11-20: the new format) -
 --     {"target":3,"secret":false,"event":false}
 --     (target: the cauldrons to win; secret, event: Secret and Event props may be wanted)
--- (Teleporters are World edits' markers.) In memory a marker is info: kind 1 (cauldron) or 2
--- (respawn point), colour {R,G,B,A}, excluded as a set.
+-- (Teleporters are World edits' markers, witch respawn points Witch respawns'.) In memory a marker is info: kind 1
+-- (cauldron), colour {R,G,B,A}, excluded as a set.
 return function(json,pink)
     local M={ID='monroth.fap',VERSION=2}
-    local KINDS={'cauldron','respawn'}
+    local KINDS={'cauldron'}
     local kindOf={};for i,k in ipairs(KINDS) do kindOf[k]=i end
 
     function M.defaults(info)
@@ -30,12 +29,10 @@ return function(json,pink)
     end
     function M.encode(info)
         local d={kind=KINDS[info.kind]}
-        if info.kind==1 then
-            local paths={};for path in pairs(info.excluded) do paths[#paths+1]=path end
-            table.sort(paths)
-            d.down,d.up,d.radius,d.excluded=info.down,info.up,info.radius,paths
-            d.colour={info.colour.R,info.colour.G,info.colour.B}
-        end
+        local paths={};for path in pairs(info.excluded) do paths[#paths+1]=path end
+        table.sort(paths)
+        d.down,d.up,d.radius,d.excluded=info.down,info.up,info.radius,paths
+        d.colour={info.colour.R,info.colour.G,info.colour.B}
         return json.encode(d)
     end
     -- The map's settings from the map record's data (nil: a map without them - the defaults).

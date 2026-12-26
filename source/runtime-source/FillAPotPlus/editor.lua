@@ -1,11 +1,11 @@
--- Fill a Pot+ markers in the editor (MapMarkers kinds): cauldrons (their look, colour, wanted
--- props) and witch respawn points (a ghost capsule where witches stand). A selected cauldron shows
--- its prop exclusion radius as the game's wire sphere.
+-- The Fill a Pot+ marker in the editor (a MapMarkers kind): cauldrons (their look, colour, wanted
+-- props); witch respawn points are Witch respawns'. A selected cauldron shows its prop exclusion radius
+-- as the game's wire sphere.
 return function(S)
     local R,C,U,MM=S.R,S.C,S.U,S.MM
     local radii={}
     local CR=S.CR
-    local function pots() local n=0;for _,row in ipairs(S.markers()) do if row.info.kind==1 then n=n+1 end end;return n end
+    local function pots() return #S.markers() end
     -- The cauldron's panel: the cauldrons to win (the map's), its colour, rune depth and height, and
     -- the wanted props (how many kinds may be wanted, exclusion radius, include / exclude per kind).
     local cauldronPanel={colour=true,
@@ -79,7 +79,7 @@ return function(S)
             end
             P.repaint(paintTypes)
         end}
-    MM.kind({name=1,code=1,record=S.codec.ID,carriers=S.carriers[1],title=S.names[1],
+    MM.kind({name=1,code=1,record=S.codec.ID,carriers=S.carriers,title='Fill a Pot cauldron',
         description='Place at least three cauldrons. Select one to choose its colour and wanted props. Use Playtest to check the map.',
         icon='/Game/UserInterface/PropCollection/PlacableActorIcons/BP_WitchCauldron_C.BP_WitchCauldron_C',
         defaults=S.codec.defaults,panel=cauldronPanel,
@@ -102,11 +102,6 @@ return function(S)
                 R.packages.WorldKit.decal(decal,value,info.colour,{scalars={Fill=1}})
             end)
         end})
-    MM.kind({name=2,code=2,record=S.codec.ID,carriers=S.carriers[2],title=S.names[2],
-        description='Place on the ground: the capsule shows witch spawn; revive totems sit on the surface. Keep ordinary player starts for match start.',
-        icon='/Game/UserInterface/CreativeMode/CollectionUtilityIconWitchStart.CollectionUtilityIconWitchStart',
-        defaults=S.codec.defaults,together=true,panel={check=function() return 'Map check',S.mapExplanation() end},
-        look=function(actor) S.ghost(actor) end,cleared=S.clearGhost})
 
     -- The selected cauldrons' exclusion radius: the game's wire sphere (left alone by their look).
     local function selection(pc)
@@ -116,7 +111,7 @@ return function(S)
             for _,actor in ipairs(S.values(pc.SelectedActors)) do
                 if R.valid(actor) and not actor.IsPreview then
                     local info=S.marker(actor)
-                    if info and info.kind==1 then selected[actor:GetAddress()]={actor=actor,info=info} end
+                    if info then selected[actor:GetAddress()]={actor=actor,info=info} end
                 end
             end
         end

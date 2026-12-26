@@ -10,7 +10,7 @@ end
 function R.key(id,_,fn) keys[id]=fn end
 function R.valid(value) return type(value)=='table' end
 local function player(t) return game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectivePlayerState.B_ObjectivePlayerState_C',t) end
-local rules={uncapped=true,startReady=true,lives=10,respawn=0,totems=1,revive=3}
+local rules={uncapped=true,startReady=true,respawn=0,totems=1,revive=3}
 local witch=player{Team=0,ObjectiveTeam=1,IsWitchTeam=true,IsReady=true,IsReadyObjectiveTeamSelection=true,ObjectiveMatchPlayerState=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',{})}
 local spectator=player{Team=2,ObjectiveTeam=0,IsReady=false,IsReadyObjectiveTeamSelection=false}
 local players={witch,spectator}
@@ -19,12 +19,12 @@ function gm:TimerStop() self.TimerIsCounting=false end
 function gm:SendGameMessageMulticast() self.notices=(self.notices or 0)+1 end
 game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameMode.B_ObjectiveGameMode_C',gm)
 local gs={State=2}
-function gs:OnRep_MaxLives() end
 function gs:SendGameMessageMulticast()gm.notices=(gm.notices or 0)+1 end
 game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveGameState.B_ObjectiveGameState_C',gs)
 local mm=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchManager.B_ObjectiveMatchManager_C',{CurrentRound=1})
 local session={role='host',gm=gm,gs=gs,mode='monroth.fap',gi=game.stub('/Game/Blueprints/Core/B_GameInstance.B_GameInstance_C',{IsCurrentlyInMatch=true,UsedMatchOptions=game.stub('/Game/Blueprints/Match/B_MatchOptions.B_MatchOptions_C',{RequiredPlayersPerTeam=0})})}
-local S={INFINITE_LIVES=99,HEARTS=5,R=R,CRITERIA={{key='wins',reason=1},{key='pots',reason=7},{key='lives',reason=4},{key='kills',reason=6},{key='time',reason=2},{key='props',reason=5}},C={state=function() end,dead=function(ps) return ps~=nil and ps.IsDead and true or false end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function() return session end},O='O/',CORE='Core/',U={menu_entry=function()end}}
+local infinite=false   -- (Witch respawns' fact: Extra lives without end)
+local S={R=R,RP={lives={infinite=function() return infinite end}},CRITERIA={{key='wins',reason=1},{key='pots',reason=7},{key='lives',reason=4},{key='kills',reason=6},{key='time',reason=2},{key='props',reason=5}},C={state=function() end,dead=function(ps) return ps~=nil and ps.IsDead and true or false end,side=function(ps) local t=ps and ps.Team;return t==0 and "witch" or t==1 and "hunter" or nil end,session=function() return session end},O='O/',CORE='Core/',U={menu_entry=function()end}}
 function S.path(folder,name,method) return folder..name..(method and ':'..method or '') end
 dofile(dir..'tests/lib/scope.lua')(S)
 function S.rules() return rules end
@@ -47,7 +47,7 @@ dofile(dir..'gameplay.lua')(S)
 local result={}
 function result:set(v) self.value=v end
 hooks['O/B_ObjectiveGameMode:EnsureInitialize'](gm)
-assert(mm.RequiredPlayersPerTeam==1000000 and gs.RequiredPlayersPerTeam==0 and gs.MaxLives==5)
+assert(mm.RequiredPlayersPerTeam==1000000 and gs.RequiredPlayersPerTeam==0)
 hooks['O/B_ObjectiveGameMode:IsPlayerTeamSelectionBalanced'](gm,nil,result)
 assert(result.value==true,'No required players permits an empty team')
 do local all=players;players={spectator}
@@ -131,22 +131,6 @@ session.role='host';session.mode='creative'
 teamReady(gm,result);loaded(gm,result);assert(result.value=='native','Creative ready gates stay native')
 session.mode='monroth.fap';players={witch,spectator};waiter=nil
 rules.startReady=true
-hooks['O/B_ObjectiveGameMode:HandleStartMatchOverride'](gm)
-assert(witch.Lives==10 and witch.ObjectiveMatchPlayerState.Lives==10)
-rules.lives='infinite'
-for _=1,150 do
-    witch.Lives=witch.Lives-1 -- native death decrements before calling CheckWitchesAlive.
-    hooks['O/B_ObjectiveGameMode:CheckWitchesAlive'](gm,result)
-    assert(result.value==true and witch.Lives==99)
-end
-hooks['O/B_ObjectiveGameMode:GetTotalWitchesLives'](gm,result)
-assert(result.value==0,'Infinite reserve never contributes to scoring')
-rules.lives=255;result.value='native'
-hooks['O/B_ObjectiveGameMode:EnsureInitialize'](gm)
-hooks['O/B_ObjectiveGameMode:HandleStartMatchOverride'](gm)
-assert(gs.MaxLives==5 and witch.Lives==255,'Typed finite lives retain the engine cap and full player count')
-hooks['O/B_ObjectiveGameMode:GetTotalWitchesLives'](gm,result)
-assert(result.value=='native','Finite scoring stays native')
 hooks['O/B_ObjectiveKillSpectator:ReceivePossessed']({})
 assert(timer.nexttick)
 session.mode='creative';result.value='native'
@@ -158,7 +142,7 @@ S.C.net={publish=function(_,value) published=value end,watch=function() end}
 S.U={};session.mode='monroth.fap';S.MATCH='Match/'
 function S.order(text) local a={};for v in text:gmatch('[^,]+') do a[#a+1]=v end;return a end
 function S.ranked(rules) return S.order(rules.order) end
-S.match={rounds={}};rules.order='wins,pots,lives,kills,time,props';rules.lives='infinite'
+S.match={rounds={}};rules.order='wins,pots,lives,kills,time,props';infinite=true
 mm.TeamAStartsAsWitch=true;mm.SurrenderedTeam=0
 function witch:GetAddress() return 1 end
 local hunter=player{Team=1,ObjectiveTeam=2,IsReady=true,ObjectiveMatchPlayerState=game.stub('/Game/Blueprints/Gamemodes/ObjectiveMode/B_ObjectiveMatchPlayerState.B_ObjectiveMatchPlayerState_C',{})}

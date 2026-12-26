@@ -2,21 +2,26 @@ return function(S)
     local R,C=S.R,S.C
     local pointClass=S.path(S.O,'B_ObjectiveWitchRespawnPoint')
     local attempts={}
+    -- The game's respawn points (it picks one of them, and puts the revive totems on them) made of Witch respawns'
+    -- points: the map's own, else its level's.
+    function S.respawnPoints(rows)
+        local gm,points=C.session().gm,{}
+        for i,row in ipairs(rows) do
+            local p=row.destination.witch
+            points[i]=R.native.spawn(pointClass,gm,{X=p.X,Y=p.Y,Z=p.Z,Yaw=row.yaw},function(a)
+                a:SetReplicates(true)
+                if row.actor then a:SetOwner(row.actor) end
+            end)
+        end
+        return points
+    end
     function S.prepareRespawns()
         local s=C.session()
         local points=S.values(s.gm.AllWitchRespawnPoints)
         if #points>0 then return points end
         points=R.find_all(pointClass)
-        local options=C.options(s)
-        if #points==0 and not options.CustomMapSelected and not options.MapData[S.F.builtin] then
-            -- (a map of the game's own: its witch starts, Core's one list of them)
-            for _,start in ipairs(C.starts('witch')) do
-                local p,r=start:K2_GetActorLocation(),start:K2_GetActorRotation()
-                points[#points+1]=R.native.spawn(pointClass,s.gm,{X=p.X,Y=p.Y,Z=p.Z,Yaw=r.Yaw},function(a)
-                    a:SetReplicates(true);a.bAlwaysRelevant=true
-                end)
-            end
-        end
+        -- (never the witch starts instead: too predictable, user 11-19)
+        if #points==0 then points=S.respawnPoints((S.RP.points())) end
         s.gm.AllWitchRespawnPoints=points
         return points
     end
@@ -87,5 +92,28 @@ return function(S)
         totem:K2_TeleportTo(destination.marker,{Pitch=0,Yaw=totem:K2_GetActorRotation().Yaw,Roll=0})
         return true
     end
+    -- A test (user 17.12: "if something is missing - make a debug command"): alone in a Fill a Pot+ match you host,
+    -- your witch comes back at a respawn point as after dying - the game's own RespawnWitch, through the choice of
+    -- points above. Not with anyone else in the match: no player can bring himself back.
+    -- (the tests' one condition: the host of a Fill a Pot+ match, alone in it; why not, or nil)
+    function S.testRefused()
+        local s=C.session()
+        if not (S.host() and R.valid(s.gm) and R.valid(s.pc)) then return 'only the host of a Fill a Pot+ match' end
+        if #S.players()~=1 then return ('only alone in the match (%d players)'):format(#S.players()) end
+    end
+    R.key('fap.test_respawn','Ctrl+F9',function()
+        local s=C.session()
+        local why=S.testRefused()
+        if why then return S.log('Test respawn: %s',why) end
+        S.log('Test respawn asked')
+        -- (the game's RespawnWitch(controller, health from the player state, out success) spawns a new witch and
+        -- possesses it; the one left is taken away)
+        local old,out=R.valid(s.pc:K2_GetPawn()),{}
+        s.gm:RespawnWitch(s.pc,true,out)
+        local new=R.valid(s.pc:K2_GetPawn())
+        if old and new and old:GetAddress()~=new:GetAddress() then old:K2_DestroyActor() end
+        S.log('Test respawn: %s',new and old and new:GetAddress()~=old:GetAddress() and 'a new witch' or 'no new witch')
+    end,{label='Test respawn',tip='Alone in a Fill a Pot+ match you host: your witch comes back at a respawn point, as after dying',
+        places={'monroth.fap'}})
     R.on('world_end',function() attempts={} end)
 end

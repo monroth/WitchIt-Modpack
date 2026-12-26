@@ -51,8 +51,9 @@ return function(S)
                 s.pc:Possess(pawn)
                 local t=delivery.transform
                 for _,point in ipairs(s.starts) do
-                    local destination=S.ground(point.actor)
-                    if destination then t=S.transform(point.actor,destination.witch);break end
+                    -- (asked again: the props have moved since the playtest began)
+                    local destination=point.actor and S.ground(point.actor) or point.destination
+                    if destination then t=S.transform(pawn,destination.witch,nil,point.yaw);break end
                 end
                 pawn:SetWitch(t)
             else pawn:MultiSwitchBack() end
@@ -124,14 +125,14 @@ return function(S)
         -- A cauldron's marker gives its place to the game's cauldron made there (out of sight with the actors
         -- of its look); every other marker stays as placed (user 11-20: nothing invisible in Playtest - the
         -- respawn points' ghosts were hidden since 11-12, unasked).
-        for _,row in ipairs(S.markers()) do if row.info.kind==1 then
+        for _,row in ipairs(S.markers()) do
             local attached={};row.actor:GetAttachedActors(attached,true,true)
             local actors={row.actor}
             for _,w in ipairs(attached) do actors[#actors+1]=type(w)=='userdata' and w.get and w:get() or w end
             for _,a in ipairs(actors) do
                 if R.valid(a) then s.markers[#s.markers+1]={actor=a,hidden=a.bHidden};a:SetActorHiddenInGame(true) end
             end
-        end end
+        end
         preview=s
         local create=StaticFindObject('/Script/UMG.Default__WidgetBlueprintLibrary')
         -- (on the mods' layer, UIKit's U.overlay: hidden while a game menu is open - review 23.11, it went straight

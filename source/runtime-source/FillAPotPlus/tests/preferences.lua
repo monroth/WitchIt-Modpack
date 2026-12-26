@@ -1,7 +1,7 @@
 local game=dofile('review-tests/reflection/game.lua')
 -- Fill a Pot+ rules (RulesKit's), the rules tab, Custom Match visibility and the per-match rule
 -- snapshot. The session mode itself is decided by Core.
-local stored={uncapped=true,respawn=7,lives='infinite',order='pots,wins,lives,kills,time,props'}
+local stored={uncapped=true,respawn=7,order='pots,wins,lives,kills,time,props'}
 local pref,saves,published,roundStart=nil,0
 local S={R={log=function() end},C={memory={shown_by=function() end,on=function() return true end,register=function() end},mods={config={rules={FillAPotPlus=stored}}}},U={},CORE='',O='',MATCH='',codec={ID='monroth.fap'},F={file='file'}}
 function S.R.settings(_,defaults)
@@ -53,9 +53,9 @@ local rowKeys={}
 function S.RK.rows(_,pkg,keys) assert(pkg==PKG);local controls={};for i,k in ipairs(keys) do rowKeys[k]=true;controls[i]=game.stub(SLIDER,{InputField=inputField()}) end;return controls,function() end end
 load()
 local owner={load=function(section) S.RK.load(PKG,section) end,save=function() return S.RK.section(PKG) end}   -- (Core's memory: the mod's whole section)
-assert(shown('uncapped')==false and shown('lives')==4,'Rules start at their defaults (Core\'s memory brings kept ones back)')
+assert(shown('uncapped')==false and shown('respawn')==5,'Rules start at their defaults (Core\'s memory brings kept ones back)')
 owner.load(stored)
-assert(shown('uncapped')==true and shown('respawn')==7 and shown('lives')=='infinite' and shown('order')==stored.order,'A kept section loads whole')
+assert(shown('uncapped')==true and shown('respawn')==7 and shown('order')==stored.order,'A kept section loads whole')
 assert(saves==0,'Loading never rewrites the settings file')
 owner.load({order='wins,wins,pots'})
 assert(shown('order')=='wins,time,pots,lives,props,kills','An invalid order falls back to the default')
@@ -95,10 +95,10 @@ customUI.NextMatchOptions.GameMode=gameMode('B_ObjectiveGameMode_C',{IsValid=fun
 vanillaServer=false
 for _,fn in ipairs(post['/Game/UserInterface/Play/WB_Custommatch.WB_Custommatch_C:Construct'])do fn(customUI)end
 vanillaServer=true
-assert(rowKeys.uncapped and rowKeys.single and rowKeys.lives and rowKeys.extras and rowKeys.respawn,'The Custom Match screen and the tab show the rules')
+assert(rowKeys.uncapped and rowKeys.single and not rowKeys.lives and rowKeys.extras and rowKeys.respawn,'The Custom Match screen and the tab show the rules')
 local specs={};for _,spec in ipairs(S.RK.specs(PKG)) do specs[spec.key]=spec end
-assert(specs.lives.infinite and specs.lives.min==1 and specs.lives.sliderMax==10 and specs.lives.max==255 and specs.lives.integer)
-assert(specs.lives.initial==4 and specs.respawn.initial==5 and specs.revive.initial==3,'The rules reset to the game\'s values')
+assert(not specs.lives,'Witch Lives are the game\'s own rule')
+assert(specs.respawn.initial==5 and specs.revive.initial==3,'The rules reset to the game\'s values')
 S.RK.set(PKG,'order','wins,time,pots,lives,props,kills');S.RK.apply()
 rows={};build({})
 local frozen=S.RK.get(PKG,'order')
@@ -170,19 +170,19 @@ print('PASS native match-manager identity survives fresh wrappers at halftime; v
 
 -- Rules files and codes: bad values from another player fall back to the defaults.
 session.mode='plus'
-owner.load({respawn=-1,order='wins,wins',lives='many',revive=7,totems=1.5,plusMode=true,roleChoice=false,startReady='yes'})
-assert(shown('respawn')==5 and shown('order')=='wins,time,pots,lives,props,kills' and shown('lives')==4 and shown('totems')==1)
+owner.load({respawn=-1,order='wins,wins',lives=4,revive=7,totems=1.5,plusMode=true,roleChoice=false,startReady='yes'})
+assert(shown('respawn')==5 and shown('order')=='wins,time,pots,lives,props,kills' and shown('totems')==1)
 owner.load({respawn=1e9});assert(shown('respawn')==1e9,'A large value is taken: only a meaningless one is refused');owner.load({revive=7})
 assert(shown('revive')==7,'A valid rule is taken')
-owner.load({lives='infinite'})
-assert(shown('lives')=='infinite' and shown('revive')==3,'A load replaces the rules')
+owner.load({respawn=9})
+assert(shown('respawn')==9 and shown('revive')==3,'A load replaces the rules')
 local section=owner.save()
-assert(section.lives=='infinite' and section.plusMode==nil and section.roleChoice==nil and section.startReady==nil,'Menu choices are no rules')
+assert(section.respawn==9 and section.lives==nil and section.plusMode==nil and section.roleChoice==nil and section.startReady==nil,'Menu choices are no rules')
 session.role='client'
 S.RK.mine(true)
-owner.load({lives=3})
-assert(owner.save().lives==3,'A guest\'s imported rules stay their own')
+owner.load({respawn=3})
+assert(owner.save().respawn==3,'A guest\'s imported rules stay their own')
 S.RK.mine(false)
-assert(owner.save().lives~=3,'The match rules are the host\'s')
+assert(owner.save().respawn~=3,'The match rules are the host\'s')
 session.role='host'
 print('PASS rules files and codes reach FAP+ checked, and leave menu choices alone')

@@ -7,7 +7,7 @@ local pot=codec.defaults({kind=1,radius=0,excluded={[path]=true}})
 local decoded=assert(codec.decode(codec.encode(pot)))
 assert(decoded.kind==1 and decoded.radius==0 and decoded.excluded[path])
 assert(codec.encode(decoded)==codec.encode(pot),'a decoded marker encodes the same')
-assert(codec.decode('{"kind":"respawn"}').kind==2)
+assert(codec.decode('{"kind":"respawn"}')==nil,'witch respawn points are World edits markers')
 assert(not codec.encode(pot):find('target'),'a cauldron no longer carries the map settings')
 -- The map's settings: once, in the map record; Secret and Event off unless the map allows them.
 local m=codec.decodeMap(nil)

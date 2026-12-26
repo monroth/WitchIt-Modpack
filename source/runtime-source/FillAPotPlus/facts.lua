@@ -6,7 +6,7 @@ return function(S)
     -- player's IsTeamInitialized and the state's FilledCauldronColors). Was hand-copied numbers.
     S.REP={
         player={TEAM=21,SELECTED_TEAM=22,IS_DEAD=24,VOTED_MAP_INDEX=37,LIVES=49,OBJECTIVE_TEAM=50,IS_TEAM_INITIALIZED=52},
-        state={GAMEMODE_DISPLAY_NAME=19,MAPS_TO_VOTE=36,CAULDRON_TARGET=46,MAX_LIVES=47,CURRENT_ROUND=49,
+        state={GAMEMODE_DISPLAY_NAME=19,MAPS_TO_VOTE=36,CAULDRON_TARGET=46,CURRENT_ROUND=49,
             REQUIRED_PLAYERS_PER_TEAM=51,FILLED_CAULDRON_COLORS=52},
         cauldron={STACKS=10,FILLED=12,VISUAL_CIRCLE_FILL=15},   -- (written every tick)
     }
@@ -23,10 +23,10 @@ return function(S)
     function S.team(ps) return ps.ObjectiveTeam end
     function S.rosterTeam(mps) return mps.ObjectiveTeam end
     function S.shownRound() return C.session().gs.CurrentRound end
-    -- Infinite lives, asked of the rule (rules: a read of S.rules(), or the rules now) - the one reader (audit 11-20).
-    -- The game's own fields (the state's MaxLives 0, a witch's Lives 99) are what the mod writes to make the game
-    -- behave so (gameplay.lua), not a second place to ask.
-    function S.infinite(rules) return (rules or S.rules()).lives=='infinite' end
+    -- The lives a witch starts a half with: the host's Witch Lives and Match Rules ++'s Extra lives (Witch respawns
+    -- counts them and gives them to the game).
+    function S.infinite() return S.RP.lives.infinite() end
+    function S.halfLives(witch) return not witch and 0 or S.infinite() and S.RP.lives.INFINITE or S.RP.lives.total() end
     -- Players per team the match needs (the host's Required Players per Team; 0, an empty team, only with Uncapped
     -- teams).
     function S.required()

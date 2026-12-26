@@ -5,13 +5,14 @@ A mod source for the [Witch It+ launcher](https://github.com/monroth/WitchIt-Plu
 
 ## Mods
 
-They need the base libraries of [WitchIt-Core](https://github.com/monroth/WitchIt-Core) (Core, UIKit, Map markers, WorldKit); the launcher installs them too.
+They need the base libraries of [WitchIt-Core](https://github.com/monroth/WitchIt-Core) (Core, UIKit, Map markers, WorldKit, MapKit, RulesKit); the launcher installs them too.
 
 | Mod | What it does |
 |---|---|
 | Fill a Pot+ | More Fill a Pot: new maps, Creative compatibility, new features and vanilla bug fixes. |
 | Match Rules++ | Extra match rules beside the game's own, easy sharing of rules, and yes, bug fixes too. |
 | World edits | Hidden scenery, teleporters and map geometry of custom maps. |
+| Witch respawns | Library: where witches come back after they die, and how many times. Adds the respawn point marker to the map editor. |
 | Editor tweaks | A tool to actually hide scenery in Creative, for World edits. |
 | Pause | The host pauses and resumes the round timer. |
 | WindowKit | Library of the Creative tools' windows: if you want extra UI for your Creative tools, it is right here. |

@@ -60,6 +60,8 @@ do
     -- stopped working at load)
     for _,picture in pairs(mm.CustomMapTextureImages.rows) do assert(type(picture)=='table' and picture.picture,'the table of pictures holds pictures') end
     assert(next(mm.CustomMapTextureImages.rows),'the bundled pictures are in the table')
+    -- (the game takes a random map of its own Fill a Pot's among those marked so: TODO 418, ours came up there)
+    for id,row in pairs(mm.MapDataByFileName.rows) do assert(not row.objective,id..' is not one of the game\'s own Fill a Pot maps') end
     mm.LayoutDataByFileName=map()
     hooks[S.path(S.MATCH,'B_MapManager','SetLayoutDataByFileName')](mm)
     assert(count()==bundles and loads==bundles,'Registered again as the game reads its saved maps; the pictures are not read again')

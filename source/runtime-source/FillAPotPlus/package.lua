@@ -1,10 +1,11 @@
 return function(R, C, U)
     local dir = debug.getinfo(1,'S').source:match('^@(.+[\\/])')
-    -- Lives, once (audit 11-20: 99 and 5 were written in several files): "infinite" is INFINITE_LIVES,
-    -- and the game's heart row shows at most HEARTS (more shows as a number).
     local MM=assert(R.packages.MapMarkers,'Fill a Pot+ needs MapMarkers')
-    local S = {INFINITE_LIVES=99,HEARTS=5,dir=dir,R=R, C=C, U=U, codec=dofile(dir..'codec.lua')(R.json,MM.colour.PINK), calc=dofile(dir..'math.lua'),
-        MM=MM,K=assert(R.packages.MapKit,'Fill a Pot+ needs MapKit'),RK=assert(R.packages.RulesKit,'Fill a Pot+ needs RulesKit')}
+    local S = {dir=dir,R=R, C=C, U=U, codec=dofile(dir..'codec.lua')(R.json,MM.colour.PINK), calc=dofile(dir..'math.lua'),
+        MM=MM,K=assert(R.packages.MapKit,'Fill a Pot+ needs MapKit'),RK=assert(R.packages.RulesKit,'Fill a Pot+ needs RulesKit'),
+        -- (where witches come back and how many times: a map with respawn points needs no Fill a Pot+, user 12-14)
+        RP=assert(R.packages.WitchRespawns,'Fill a Pot+ needs Witch respawns')}
+    S.ground,S.transform=S.RP.ground,S.RP.transform
     S.O = '/Game/Blueprints/Gamemodes/ObjectiveMode/'
     S.CR = '/Game/Blueprints/Gamemodes/CreativeMode/'
     S.CORE = '/Game/Blueprints/Core/'
@@ -28,14 +29,9 @@ return function(R, C, U)
             end
             return all
         end})
-    -- The blocks of each marker kind: MapMarkers' green screen when placed; the cauldron and rune
-    -- stone blocks of older maps stay markers.
-    local static='/Game/Blueprints/StaticProps/Placeable/StaticProps/'
-    S.carriers = {
-        {S.MM.GREEN_SCREEN, static..'BP_WitchCauldron.BP_WitchCauldron_C'},
-        {S.MM.GREEN_SCREEN, S.MM.RUNE_STONE},
-    }
-    S.names = {'Fill a Pot cauldron','Witch respawn point'}
+    -- The cauldron marker's blocks: MapMarkers' green screen when placed; the cauldron blocks of older maps
+    -- stay markers.
+    S.carriers = {S.MM.GREEN_SCREEN, '/Game/Blueprints/StaticProps/Placeable/StaticProps/BP_WitchCauldron.BP_WitchCauldron_C'}
     S.F,S.L = S.K.MAP,S.K.LAYOUT
     -- The game's prop list (S_PropList): a wanted kind's copies.
     S.COPIES='MeshList_3_9A021886472783B7C6D4C1A40C1D892E'
@@ -56,7 +52,7 @@ return function(R, C, U)
         if def and def.record==S.codec.ID then return info end
     end
     function S.markers() return S.MM.markers(S.codec.ID) end
-    for _,name in ipairs({'rules','rejoin','ground','abilities','possession','divination','cauldron_rules','indicator','respawn','plates','gameplay','results','maps','voting','world','preview','editor','progress','hud','events'}) do
+    for _,name in ipairs({'rules','rejoin','abilities','possession','divination','cauldron_rules','indicator','respawn','plates','gameplay','results','maps','voting','world','preview','editor','progress','hud','events'}) do
         dofile(dir..name..'.lua')(S)
     end
     -- What other mods may ask of this one (Auto host): whether a match of this mode runs, whether options choose it,

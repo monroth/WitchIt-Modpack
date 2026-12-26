@@ -1,12 +1,19 @@
--- Witch respawn points by markers: a point stands where a witch may come back after she dies, shown in
--- the editor as a ghost of a witch on the ground she would stand on. The points only stand on the map;
--- a mode that respawns witches (Fill a Pot+) asks for them here and makes the game's respawn points of
--- them. The markers are MapMarkers kinds saved as the block record `monroth.respawn` (version 1), as
--- JSON {"kind":"respawn"}; a map with them needs World edits, not the mode (user 12-14: a map with
+-- Where a witch may come back after she dies. A map's points are its markers, shown in the editor as a ghost
+-- of a witch on the ground she would stand on; a map without markers has its level's (defaults.lua).
+-- The markers are MapMarkers kinds saved as the block record `monroth.respawn` (version 1), as
+-- JSON {"kind":"respawn"}; a map with them needs this library, not a mode (user 12-14: a map with
 -- respawn points must not need Fill a Pot+).
-return function(R,C,MM)
+local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')
+return function(R,C,MM,defaults)
     local ID,VERSION='monroth.respawn',1
+    local choose=dofile(dir..'choose.lua')
     local O='/Game/Blueprints/Gamemodes/ObjectiveMode/'
+    local WITCH=O..'B_ObjectiveWitch.B_ObjectiveWitch_C'
+    local CAT='/Game/ObjectiveModeContent/SM_ReviveCatSoft.SM_ReviveCatSoft'
+    local DECAL='/Game/ObjectiveModeContent/M_SmallCauldronDecal.M_SmallCauldronDecal'
+    local BODY='/Game/Characters/Witch/SK_WitchDefault.SK_WitchDefault'
+    local GHOST='/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent'
+    R.assets({WITCH,CAT,DECAL,BODY,GHOST})   -- (only Fill a Pot itself has some of them in memory)
     local function WorldKit() return R.packages.WorldKit end
     R.packages.MapKit.module(ID,{})
     MM.record({id=ID,version=VERSION,
@@ -26,18 +33,18 @@ return function(R,C,MM)
         t.Rotation={X=math.sin(p)*math.sin(y),Y=-math.sin(p)*math.cos(y),Z=math.cos(p)*math.sin(y),W=math.cos(p)*math.cos(y)}
         return t
     end
-    -- The witch's capsule (radius, half height) at the match's player size, and that size.
+    -- The witch's capsule (radius, half height) at the match's player size, and that size. (actor: any of the world)
     local function capsule(actor)
-        local witch=R.asset(O..'B_ObjectiveWitch.B_ObjectiveWitch_C'):GetCDO()
+        local witch=R.asset(WITCH):GetCDO()
         local m=C.subsystem('match',actor).WitchMatchParameters.PlayerSizeMultiplier
         return witch.CapsuleComponent:GetScaledCapsuleRadius()*m,
             witch.CapsuleComponent:GetScaledCapsuleHalfHeight()*m,m
     end
-    -- Safe ground for a witch at the actor, or near it (three rings of eight places 64 cm apart):
+    -- Safe ground for a witch at a place, or near it (three rings of eight places 64 cm apart):
     -- {ground, marker (80 cm above it), witch (her capsule's centre)}, or nil; also the ground under the
-    -- actor itself, the capsule's half height and the player size.
-    local function ground(actor)
-        local anchor=actor:K2_GetActorLocation()
+    -- place itself, the capsule's half height and the player size. actor: the one that stands there, not in her
+    -- way itself (for a bare place, any actor of the world).
+    local function stand(anchor,actor)
         local radius,height,m=capsule(actor)
         local source
         local function probe(a,b,r,h) return R.native.capsule_probe(actor,actor,a,b,r,h) end
@@ -70,6 +77,7 @@ return function(R,C,MM)
         end
         return result,source,height,m
     end
+    local function ground(actor) return stand(actor:K2_GetActorLocation(),actor) end
     local function clearGhost(actor)
         local key=actor:GetAddress()
         for _,component in ipairs(ghosts[key] or {}) do component:K2_DestroyComponent(actor) end
@@ -86,7 +94,7 @@ return function(R,C,MM)
         local floor=source or vec(anchor.X,anchor.Y,anchor.Z-80)
         local center=destination and destination.witch or vec(floor.X,floor.Y,floor.Z+height+2)
         local c=destination and {R=0,G=1,B=0,A=.3} or {R=1,G=0,B=0,A=.3}
-        local material=R.asset('/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent')
+        local material=R.asset(GHOST)
         local yaw=actor:K2_GetActorRotation().Yaw
         local function component(class,point,scale,angle,pitch)
             local part=actor:AddComponentByClass(R.asset('/Script/Engine.'..class),true,
@@ -103,14 +111,14 @@ return function(R,C,MM)
             WorldKit().paint(part,c,{material=material})
         end
         local cat=component('StaticMeshComponent',floor,vec(.25,.25,.25),yaw+180)
-        cat:SetStaticMesh(R.asset('/Game/ObjectiveModeContent/SM_ReviveCatSoft.SM_ReviveCatSoft'));tint(cat)
+        cat:SetStaticMesh(R.asset(CAT));tint(cat)
         local decal=component('DecalComponent',floor,nil,yaw,-90)
         decal.DecalSize=vec(60,128,128)
-        WorldKit().decal(decal,R.asset('/Game/ObjectiveModeContent/M_SmallCauldronDecal.M_SmallCauldronDecal'),c,{scalars={Fill=1}})
+        WorldKit().decal(decal,R.asset(DECAL),c,{scalars={Fill=1}})
         local a=math.rad(yaw)
         local feet=vec(center.X-10*m*math.cos(a),center.Y-10*m*math.sin(a),center.Z-93*m)
         local witch=component('SkeletalMeshComponent',feet,vec(m,m,m))
-        witch:SetSkinnedAssetAndUpdate(R.asset('/Game/Characters/Witch/SK_WitchDefault.SK_WitchDefault'),true)
+        witch:SetSkinnedAssetAndUpdate(R.asset(BODY),true)
         witch:SetAnimationMode(1,true);witch.bPauseAnims=true;tint(witch)
         -- What a click on a placed point meets (the editor's object trace); the aiming preview has
         -- none, or the cursor's ray would meet the preview itself and pull it to the camera.
@@ -135,20 +143,29 @@ return function(R,C,MM)
     R.on('world_end',function() ghosts={} end)
 
     local function markers() return MM.markers(ID) end
-    -- The level's points: those a witch can stand at (row.destination: ground()) and how many cannot.
+    -- The points a level has without markers (its path or name), or nil.
+    local function known(level) return level and defaults[level:match('([^/\\]+)$'):lower()] end
+    -- The map's points a witch can stand at: {destination (ground()), yaw, actor (its marker; nil: the level's)};
+    -- how many she cannot; whether they are the level's.
     local function points()
-        local safe,unsafe={},0
-        for _,row in ipairs(markers()) do
-            row.destination=ground(row.actor)
+        local rows=markers()
+        local own,safe,unsafe=#rows>0,{},0
+        if own then for _,row in ipairs(rows) do row.destination,row.yaw=ground(row.actor),row.actor:K2_GetActorRotation().Yaw end
+        else
+            local s=C.session()
+            for i,p in ipairs(known(C.level(s.world)) or {}) do rows[i]={destination=stand(vec(p[1],p[2],p[3]),s.gs),yaw=p[4]} end
+        end
+        for _,row in ipairs(rows) do
             if row.destination then safe[#safe+1]=row else unsafe=unsafe+1 end
         end
-        return safe,unsafe
+        return safe,unsafe,not own
     end
     local function explanation()
-        local safe,unsafe=points()
+        local safe,unsafe,level=points()
         local lines={}
-        if unsafe>0 then lines[#lines+1]='Map warning: '..unsafe..' witch respawn point(s) with no safe position (red).' end
-        lines[#lines+1]='Witch respawn points: '..#safe..'.'
+        if unsafe>0 and not level then lines[#lines+1]='Map warning: '..unsafe..' witch respawn point(s) with no safe position (red).' end
+        lines[#lines+1]=level and #safe>0 and 'This map has no witch respawn points: it uses the '..#safe..' of its level. Place one to use only your own.'
+            or 'Witch respawn points: '..#safe..'.'
         return 'Map check',table.concat(lines,'\n')
     end
     -- The block placed is MapMarkers' green screen; rune stones of older maps stay points. Prefab code 2:
@@ -156,9 +173,40 @@ return function(R,C,MM)
     MM.kind({name='respawn',code=2,record=ID,carriers={MM.GREEN_SCREEN,MM.RUNE_STONE},title='Witch respawn point',
         description='Place on the ground: the ghost shows where a witch comes back (green: she can stand there). Keep ordinary player starts for match start.',
         icon='/Game/UserInterface/CreativeMode/CollectionUtilityIconWitchStart.CollectionUtilityIconWitchStart',
-        together=true,panel={check=explanation},look=function(actor) ghost(actor) end,cleared=clearGhost})
+        defaults=function(info) return info end,together=true,panel={check=explanation},look=function(actor) ghost(actor) end,cleared=clearGhost})
 
-    -- For modes that respawn witches: the record id, the markers, their safe points, the safe ground at
-    -- any actor (a revive totem too) and a transform at a point.
-    return {ID=ID,markers=markers,points=points,ground=ground,transform=transform}
+    local function place(p,yaw) return {X=p.X,Y=p.Y,Z=p.Z,Yaw=yaw} end
+    -- Where the witches of this match may come back ({X, Y, Z, Yaw}, her capsule's centre), and what those places
+    -- are: a Fill a Pot match's respawn points, else the map's points, else where witches start.
+    local function places()
+        local s,out=C.session(),{}
+        local native=R.valid(s.gm) and s.gm:IsA(O..'B_ObjectiveGameMode.B_ObjectiveGameMode_C') and R.values(s.gm.AllWitchRespawnPoints) or {}
+        for _,point in ipairs(native) do
+            local at=ground(point)
+            if at then out[#out+1]=place(at.witch,point:K2_GetActorRotation().Yaw) end
+        end
+        if #out>0 then return out,'respawn point' end
+        local rows,_,level=points()
+        for i,row in ipairs(rows) do out[i]=place(row.destination.witch,row.yaw) end
+        if #out>0 then return out,level and 'respawn point of the level' or 'respawn point' end
+        for i,start in ipairs(C.starts('witch')) do out[i]=place(start:K2_GetActorLocation(),start:K2_GetActorRotation().Yaw) end
+        return out,'witch start'
+    end
+    -- One of the places for a witch now at `from`: a random one no hunter is within `safe` metres of, else the
+    -- farthest from the hunters; never her nearest nor one closer than `travel` metres while there are others
+    -- (choose.lua). nil: the map has none. Also what it is, for the log.
+    local function pick(from,safe,travel)
+        local list,kind=places()
+        local hunters={}
+        for _,ps in ipairs(R.values(C.session().gs.PlayerArray)) do
+            local pawn=C.side(ps)=='hunter' and not C.dead(ps) and R.valid(ps.PawnPrivate)
+            if pawn then hunters[#hunters+1]=pawn:K2_GetActorLocation() end
+        end
+        local i,why=choose(list,hunters,from,safe,travel)
+        if i then return list[i],('%s %d of %d (%s)'):format(kind,i,#list,why) end
+    end
+
+    -- For the mods that bring a witch back: the record's id, the map's markers, its points, whether a level has its
+    -- own, the safe ground at any actor (a revive totem too), a transform at a point, and a place for a witch.
+    return {ID=ID,markers=markers,points=points,known=known,ground=ground,transform=transform,pick=pick}
 end

@@ -1,7 +1,6 @@
 -- World edits: the edits a map makes to its base world (hidden scenery, source geometry), saved
 -- in the layout and applied with it for everyone in the session (the host sends them to its
--- guests), teleporters, witch respawn points and starting cameras by marker blocks (teleporters.lua,
--- respawns.lua, cameras.lua). Editing the hidden set goes through the API returned here (Editor tweaks'
+-- guests), teleporters and starting cameras by marker blocks (teleporters.lua, cameras.lua). Editing the hidden set goes through the API returned here (Editor tweaks'
 -- hide tool). (World Properties on every Creative map is Creative Tools' since 19.12.)
 local dir=debug.getinfo(1,'S').source:match('^@(.+[\\/])')
 local Objects=dofile(dir..'objects.lua')
@@ -13,7 +12,6 @@ return function(R,C,U)
     local files=Store.new(R)
     local MM=assert(R.packages.MapMarkers,'World edits needs MapMarkers')
     dofile(dir..'teleporters.lua')(R,C,U,MM)
-    local respawns=dofile(dir..'respawns.lua')(R,C,MM)
     local cameras=dofile(dir..'cameras.lua')(R,C,MM)
     do
         local leaves=dofile(dir..'leaf_assets.lua')
@@ -265,9 +263,8 @@ return function(R,C,U)
     -- edit(row, hidden) and edit_group(rows, hidden) hide or show (only what changes).
     -- inventory(n): the n nearest scenery rows. on_change(fn(state)): after each change.
     -- Objects and Instances: what can be hidden and how (objects.lua, instances.lua).
-    -- respawns: the witch respawn points (respawns.lua), for modes that respawn witches.
     -- cameras: the starting cameras (cameras.lua).
-    return {respawns=respawns,cameras=cameras,ensure_edit=ensure_edit,edit=edit,edit_group=edit_group,inventory=inventory,
+    return {cameras=cameras,ensure_edit=ensure_edit,edit=edit,edit_group=edit_group,inventory=inventory,
         lookup=lookup,key=row_key,on_change=function(fn) listeners[#listeners+1]=fn end,
         Objects=Objects,Instances=Instances}
 end

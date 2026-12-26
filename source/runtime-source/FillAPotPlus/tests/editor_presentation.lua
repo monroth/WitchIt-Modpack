@@ -105,7 +105,7 @@ function R.valid(o) return type(o)=='table' and not o.dead end
 local playtestFns={}
 local S={R=R,C={state=function() end,on_playtest=function(fn) playtestFns[#playtestFns+1]=fn end,session=function() return session end},U={message=function() end},dir=dir,
     CR='/Game/Blueprints/Gamemodes/CreativeMode/',codec=dofile(dir..'codec.lua')(dofile('candidate/runtime-source/WitchItRuntime/Scripts/json.lua')),calc=dofile(dir..'math.lua'),
-    names={'Fill a Pot cauldron','Witch respawn point'},carriers={{'pot'},{'respawn'}}}
+    carriers={'pot'}}
 S.path=path;S.values=function(v) return v end;S.text=tostring
 S.map=S.codec.mapOf();function S.setMap(k,v) S.map[k]=v end;S.RAYS_HIGH=51.5;function S.rays() end   -- (world.lua's: the map's settings, once)
 function R.pre() end
@@ -189,7 +189,8 @@ local function actor(kind,radius)
     end
     return game.stub(BLOCK,a)
 end
-local pot,other,respawn=actor(1,1000),actor(1,5000),actor(2,2500)
+local pot,other,respawn=actor(1,1000),actor(1,5000),actor(1,2500)
+respawn.info=nil   -- (a witch respawn point: World edits' marker, none of Fill a Pot+)
 S.markers=function() return {{actor=pot,info=copy(pot.info)},{actor=other,info=copy(other.info)}} end
 S.propGroups=function() return {} end
 S.eligible=function() return {} end
@@ -236,8 +237,9 @@ end
 MM.stamp=S.stamp
 MM.marker=function(actor) if actor.info then local info=copy(actor.info);return info,MM.kindOf(info) end end
 dofile(dir..'editor.lua')(S)
--- World edits' teleporters are the other kinds in the palette.
+-- World edits' teleporters and Witch respawns' points are the other kinds in the palette.
 dofile('candidate/runtime-source/BaseWorldPlus/teleporters.lua')(R,S.C,S.U,MM)
+dofile('candidate/runtime-source/WitchRespawns/points.lua')(R,S.C,MM,{})
 local edit=S.CR..'PlacementAndEditUI/'
 local function pcEvent(name) fire(path(S.CR,'B_CreativePlayerController',name),pc) end
 local function spheres(a)

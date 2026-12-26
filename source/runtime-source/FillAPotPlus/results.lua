@@ -167,7 +167,7 @@ return function(S)
             for _,key in ipairs(S.ranked(rules)) do if key~='wins' then used[#used+1]=key end end
             S.log('Match result: single round, team %d wins',winner)
             fact={normal=true,team=winner,reason='wins',a=sides[1],b=sides[2],
-                used=used,order=rules.order,infinite=S.infinite(rules)}
+                used=used,order=rules.order,infinite=S.infinite()}
             C.net.publish('fap.result',fact);return
         end
         if lost or mm.SurrenderedTeam~=0 or not aRound or not bRound or not aRound.done or not bRound.done then
@@ -182,13 +182,13 @@ return function(S)
         local winner,why=0,'draw'
         for _,key in ipairs(S.ranked(rules)) do
             local x,y=compared(key,a,b)
-            if not (key=='lives' and S.infinite(rules)) and x~=y then
+            if not (key=='lives' and S.infinite()) and x~=y then
                 winner=x>y and 1 or 2;why=key;break
             end
         end
         out:set(winner);reason:set(reasons[why] or 0)
         S.log('Match result: team %d wins by %s',winner,why)
-        fact={normal=true,team=winner,reason=why,a=a,b=b,used=S.ranked(rules),order=rules.order,infinite=S.infinite(rules)}
+        fact={normal=true,team=winner,reason=why,a=a,b=b,used=S.ranked(rules),order=rules.order,infinite=S.infinite()}
         C.net.publish('fap.result',fact)
     end)
     C.net.watch('fap.result',function(value)

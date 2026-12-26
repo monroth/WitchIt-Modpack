@@ -65,19 +65,12 @@ return function(S)
     end
     function S.checkMap(rows)
         rows=rows or S.markers()
-        local failures,warnings,pots,starts={},{},{},{}
+        local failures,warnings,pots={},{},rows
         local groups=S.propGroups(S.categories())
-        for _,row in ipairs(rows) do
-            local d=row.info
-            if d.kind==1 then pots[#pots+1]=row
-            elseif d.kind==2 then
-                row.destination=S.ground(row.actor)
-                if row.destination then starts[#starts+1]=row
-                else warnings[#warnings+1]='A witch respawn point has no safe position.' end
-            end
-        end
+        -- (Witch respawns' points: the map's markers, else its level's; row.destination: where a witch stands)
+        local starts,unsafe,level=S.RP.points()
+        for _=1,level and 0 or unsafe do warnings[#warnings+1]='A witch respawn point has no safe position.' end
         if #pots<3 then failures[#failures+1]='Place at least 3 cauldrons.' end
-        -- (never the witch starts instead: too predictable, user 11-19)
         if #starts==0 then failures[#failures+1]='Add a witch respawn point.' end
         for i,row in ipairs(pots) do
             row.pool=S.eligible(row,groups)
@@ -139,8 +132,7 @@ return function(S)
     -- game state's list alone: a layout's cauldrons join it only after the layout is converted, and the target was
     -- then counted from an empty list - the first round showed the game's 3 on a map of 2 (user 11-21).
     function S.cauldronCount()
-        local pots=0
-        for _,row in ipairs(S.markers()) do if row.info.kind==1 then pots=pots+1 end end
+        local pots=#S.markers()
         return pots>0 and pots or C.session().gs.Cauldrons:GetArrayNum()
     end
     -- The one writer of the game state's CauldronTarget in this mode (the game writes it only at the second round's
@@ -218,14 +210,11 @@ return function(S)
         if problem then S.log('Map cannot be played: %s',problem) end
         if problem then S.U.message('Map problems',S.mapExplanation(failures,warnings,pots,starts,groups));return end
         for _,row in ipairs(pots) do objects[#objects+1]=convertPot(row) end
-        local s=C.session();local points={}
-        for _,row in ipairs(starts) do
-            local destination=row.destination
-            local g=StaticFindObject('/Script/Engine.Default__GameplayStatics')
-            local t=S.transform(row.actor,destination.witch)
-            local point=g:BeginDeferredActorSpawnFromClass(s.gm,S.asset(S.path(S.O,'B_ObjectiveWitchRespawnPoint')),t,1,nil,2)
-            point:SetReplicates(true);point:SetOwner(row.actor);g:FinishSpawningActor(point,t,2)
-            objects[#objects+1]=point;points[#points+1]=point;relevant(row.actor)
+        local s=C.session()
+        local points=S.respawnPoints(starts)
+        for i,point in ipairs(points) do
+            objects[#objects+1]=point
+            if starts[i].actor then relevant(starts[i].actor) end
         end
         S.log('Map converted: %d cauldrons, %d witch respawn points',#pots,#points)
         if #points>0 then s.gm.AllWitchRespawnPoints=points end

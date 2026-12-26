@@ -24,6 +24,15 @@ return function(M)
         -- (every mod's rules: RulesKit's sections)
         local doc={format='MatchRulesPlusPlus',version=2,mode=mode,native={},extras=RK.sections(),effective={}}
         for category in pairs(schema.collections) do doc.native[category]=D.read(source,category) end
+        -- (a match's list of the game does not hold the mods' abilities: Core has theirs)
+        for path,rules in pairs(source==s.gs and C.abilities.rules() or {}) do
+            local group,entry=D.index.skills[path],{id=path,values={}}
+            for name,value in pairs(group and rules or {}) do
+                local row=group.byNativeName[name:lower()]
+                if row then entry.values[row.name]=value end
+            end
+            if group then doc.native.skills[#doc.native.skills+1]=entry end
+        end
         for _,group in ipairs(schema.groups) do
             local effective={}
             local parameters=M.params(group)

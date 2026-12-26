@@ -76,7 +76,7 @@ return function(S)
     function S.refreshHUD()
         if not S.inMatch() then return end
         S.updateHUDPolicy()
-        S.refreshLivesStatus()
+        S.refreshStatus()
         if R.valid(hud) then
             local progress=R.valid(hud.WB_CauldronProgress)
             if progress then S.progressBar(progress) end
@@ -86,14 +86,12 @@ return function(S)
             fit()
         end
     end
-    dofile(dir..'hud_lives_status.lua')(S)
+    dofile(dir..'hud_status.lua')(S)
     dofile(dir..'hud_presentation.lua')(S)
     local path='/Game/UserInterface/ObjectiveMode/WB_ObjectiveHudExtension.WB_ObjectiveHudExtension_C:'
     S.onMatch.post(path..'RefreshCauldronBlock',function(w)
         if not R.valid(w) then return end
         use(w);cards(w)
-        local life=R.valid(w.WB_LifeBlock)
-        if life then S.trackLife(life) end
         S.refreshHUD()
     end)
     S.onMatch.post(path..'Construct',function(w)
