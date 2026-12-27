@@ -14,8 +14,6 @@ They need the base libraries of [WitchIt-Core](https://github.com/monroth/WitchI
 | World edits | Hidden scenery, teleporters and map geometry of custom maps. |
 | Witch respawns | Library: where witches come back after they die, and how many times. Adds the respawn point marker to the map editor. |
 | Editor tweaks | A tool to actually hide scenery in Creative, for World edits. |
-| Map sync | A custom map reaches the players joining it whole and at once. Only the host needs it. |
-| Main menu | Choose the background and the music of the main menu. Only you see and hear it. |
 | Pause | The host pauses and resumes the round timer. |
 | WindowKit | Library of the Creative tools' windows: if you want extra UI for your Creative tools, it is right here. |
 | EffectKit | Library of effects: particles, streams toward targets, colours of objects. |

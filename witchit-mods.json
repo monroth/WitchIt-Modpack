@@ -69,6 +69,18 @@
      },
      "sha256": "a20488fa1132ec75f1b006393b857a0179f0588b24422a10549d5322aae95a41"
     },
+    "0.5.2": {
+     "folders": [
+      "EditorTweaks"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:worldkit": "0.2.* >=0.2.4",
+      "windowkit": "0.2.* >=0.2.1",
+      "world-edits": "0.5.* >=0.5.3"
+     },
+     "sha256": "354c35a58e1340b3f3b48c1f87e2820040ef6f30b977588e4a9b7bc2fc4dfd0d"
+    },
     "0.5.2-nightly.202611300110": {
      "folders": [
       "EditorTweaks"
@@ -482,52 +494,6 @@
       "world-edits": "0.5.2-nightly.202612091208"
      },
      "sha256": "6b404889ffe49b2c397317b04d3efe6c84e18ebdccf4aa74ed274b819c9b94bd"
-    }
-   }
-  },
-  "main-menu": {
-   "description": "Choose the background and the music of the main menu. Only you see and hear it.",
-   "folders": [
-    "MainMenu"
-   ],
-   "name": "Main menu",
-   "sync": false,
-   "tags": [
-    "client"
-   ],
-   "versions": {
-    "0.1.0": {
-     "folders": [
-      "MainMenu"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
-      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3"
-     },
-     "sha256": "30428107e4a331ec43e9352bbbb309647b2b695c3afc5fe75342e589cdcb9dec"
-    }
-   }
-  },
-  "map-sync": {
-   "description": "Players who join you get your custom map whole and with everything in its place. Only the host needs it.",
-   "folders": [
-    "MapSync"
-   ],
-   "name": "Map sync",
-   "sync": false,
-   "tags": [
-    "host",
-    "maps"
-   ],
-   "versions": {
-    "0.1.0": {
-     "folders": [
-      "MapSync"
-     ],
-     "needs": {
-      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7"
-     },
-     "sha256": "5f66a944249f3efe40a58eb4ed571655a43f7c6aef47f693b9f8a5613d27ed1a"
     }
    }
   },
