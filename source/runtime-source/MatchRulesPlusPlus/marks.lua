@@ -8,10 +8,10 @@ return function(M)
     local UI='/Game/UserInterface/GameRules/'
     local function same(a,b) return a.R==b.R and a.G==b.G and a.B==b.B and a.A==b.A end
     -- Does a mod's rule on this page differ from what it is compared with?
-    local function modRules(page,against)
+    local function modRules(page)
         for _,pkg in ipairs(RK.packages()) do
             for _,spec in ipairs(RK.specs(pkg)) do
-                if spec.page==page and RK.shown(pkg,spec.key)~=against(pkg,spec) then return true end
+                if spec.page==page and RK.shown(pkg,spec.key)~=RK.base(pkg,spec.key) then return true end
             end
         end
         return false
@@ -33,11 +33,9 @@ return function(M)
             local id=button[field]
             local page=kind and kind..':'..tostring(id)
             local lit
-            if C.guest() and M.view=='mine' then
-                lit=guestDiffers(category,id) or page~=nil and modRules(page,function(pkg,spec) return RK.get(pkg,spec.key) end)
-            else
-                lit=same(color:get(),button.ActiveRuleColor) or page~=nil and modRules(page,function(_,spec) return spec.initial end)
-            end
+            if M.mine() then lit=guestDiffers(category,id)
+            else lit=same(color:get(),button.ActiveRuleColor) end
+            lit=lit or page~=nil and modRules(page)
             color:set(lit and button.ActiveRuleColor or button.NoRuleActiveColor)
         end)
     end

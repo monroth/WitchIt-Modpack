@@ -485,6 +485,52 @@
     }
    }
   },
+  "main-menu": {
+   "description": "Choose the background and the music of the main menu. Only you see and hear it.",
+   "folders": [
+    "MainMenu"
+   ],
+   "name": "Main menu",
+   "sync": false,
+   "tags": [
+    "client"
+   ],
+   "versions": {
+    "0.1.0": {
+     "folders": [
+      "MainMenu"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3"
+     },
+     "sha256": "30428107e4a331ec43e9352bbbb309647b2b695c3afc5fe75342e589cdcb9dec"
+    }
+   }
+  },
+  "map-sync": {
+   "description": "Players who join you get your custom map whole and with everything in its place. Only the host needs it.",
+   "folders": [
+    "MapSync"
+   ],
+   "name": "Map sync",
+   "sync": false,
+   "tags": [
+    "host",
+    "maps"
+   ],
+   "versions": {
+    "0.1.0": {
+     "folders": [
+      "MapSync"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7"
+     },
+     "sha256": "5f66a944249f3efe40a58eb4ed571655a43f7c6aef47f693b9f8a5613d27ed1a"
+    }
+   }
+  },
   "matchrules-plus": {
    "description": "Extra match rules beside the game's own, easy sharing of rules, and yes, bug fixes too.",
    "folders": [
@@ -636,6 +682,19 @@
       "monroth/WitchIt-Core:uikit": "0.5.1-nightly.202612172012"
      },
      "sha256": "3f98181ba552309c7c57a001753ef6b9790707cf27e9092b8193e5074ee2a363"
+    },
+    "0.6.2": {
+     "folders": [
+      "MatchRulesPlusPlus"
+     ],
+     "needs": {
+      "effectkit": "0.1.* >=0.1.1",
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:ruleskit": "0.1.* >=0.1.2",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3",
+      "witch-respawns": "0.1.* >=0.1.0"
+     },
+     "sha256": "90d6f70775e7a3a4f5d28652cc37e6af40a30a0a20a9829e61fc8d4502d4ae58"
     }
    }
   },
@@ -691,6 +750,16 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
      },
      "sha256": "c7d1a5ad65395bf9bbef8bd570f699e14ffb398608d25ceceed3fd78daf053ee"
+    },
+    "0.1.2": {
+     "folders": [
+      "Pause"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3"
+     },
+     "sha256": "f9bdadaf630372d0679ab2ce6c78369c101926e4b7e0bdfd1a0cff56df8ffbf1"
     },
     "0.1.2-nightly.202611300110": {
      "folders": [
@@ -838,6 +907,52 @@
       "monroth/WitchIt-Core:uikit": "0.5.0-nightly.202611300031"
      },
      "sha256": "16fb7abf908486e18d64fcbdf204629a45a630750ef81e2b9b7aab516ec7c99c"
+    },
+    "0.2.1": {
+     "api": [
+      "action",
+      "arrow",
+      "bare",
+      "button",
+      "carried",
+      "check_fields",
+      "choice",
+      "focused",
+      "grid",
+      "icons",
+      "list",
+      "main",
+      "number",
+      "numbers",
+      "on_hover",
+      "opened",
+      "out",
+      "outs",
+      "picture",
+      "pull_page",
+      "pullable",
+      "pullout",
+      "row",
+      "section",
+      "segments",
+      "stays_apart",
+      "tab",
+      "tabs",
+      "tick",
+      "ticks",
+      "tile",
+      "toggle",
+      "under_mouse",
+      "window"
+     ],
+     "folders": [
+      "WindowKit"
+     ],
+     "needs": {
+      "monroth/WitchIt-Core:core": "0.5.* >=0.5.7",
+      "monroth/WitchIt-Core:uikit": "0.5.* >=0.5.3"
+     },
+     "sha256": "d264f5eb357af010faba118e6c177688fda1547b3d8d4cb1c0e4dadda79df700"
     },
     "0.2.1-nightly.202611300110": {
      "api": [

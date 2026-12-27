@@ -30,7 +30,6 @@ return function(R, C, U, I, W)
         arrow:SetBrushFromTexture(R.asset('/Game/UserInterface/UIElements/T_DropDownArrow.T_DropDownArrow'), false)
         return mark, arrow
     end
-    local library = '/Script/UMG.Default__WidgetBlueprintLibrary'
     local layout = '/Script/UMG.Default__WidgetLayoutLibrary'
     local OUTLINE = {R = .42, G = .3, B = .78, A = 1}
     local MARGIN, GAP, ICON, ICON_SCALE = 16, 10, 34, .72
@@ -219,9 +218,7 @@ return function(R, C, U, I, W)
         local player = pc()
         if not player then return end
         if on and not saved then
-            saved = I.hold(I.snapshot())
-            I.object(library):SetInputMode_GameAndUIEx(player, nil, 0, false, false)
-            player.bShowMouseCursor = true
+            saved = I.take(player)
             release_wheel = R.native.intercept(WHEEL, wheel)
         elseif not on and saved then
             I.release(saved, 'now')

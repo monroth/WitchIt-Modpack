@@ -9,7 +9,8 @@ return function(R, C, U)
     dofile(dir..'controls.lua')(R, C, U, I, W)
     dofile(dir..'looks.lua')(R, C, U, I, W)
     dofile(dir..'window.lua')(R, C, U, I, W)
+    dofile(dir..'pages.lua')(R, C, U, I, W)
     -- Plain controls inside windows are UIKit's.
-    W.text, W.flow, W.fill, W.scroll, W.checkbox, W.remove = U.text, U.flow, U.fill, U.scroll, U.checkbox, U.remove
+    W.text, W.flow, W.fill, W.scroll, W.checkbox, W.icon, W.remove = U.text, U.flow, U.fill, U.scroll, U.checkbox, U.icon, U.remove
     return W
 end

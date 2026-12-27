@@ -86,6 +86,9 @@ return function(M)
         M.refreshEffects()
         M.publishView()
     end)
+    -- (the game puts a match's rules in force some time after its session is there: live 27.12 a guest on the
+    -- team screen was shown the game's gravity, not the host's)
+    M.hooks.post(M.CORE..'B_GameState.B_GameState_C:InitializeGameRules',M.publishView)
     M.hooks.on('round_start',M.publishView)
     M.hooks.session(function(s)
         if s.role=='host' and R.valid(s.gi) and R.valid(s.gs) and s.gs:IsA(StaticFindObject(M.CORE..'B_GameState.B_GameState_C')) then

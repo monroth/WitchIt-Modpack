@@ -33,21 +33,6 @@ return function(R, C, U, I, W)
     end
 
     W.picture = R.picture   -- (a picture from a PNG file: the runtime's)
-    -- An icon button: the game's button with a picture instead of a caption, lit like an active
-    -- tab while on. opts: image (a texture), size (px, default 30), tooltip, on_click, active.
-    -- set(on) lights it or not; its picture (an Image) third.
-    function W.icon(parent, opts)
-        local widget = W.button(parent, {label = '', tooltip = opts.tooltip, on_click = opts.on_click})
-        local tree = I.owner(parent).screen.WidgetTree
-        local box = StaticConstructObject(I.object('/Script/UMG.SizeBox'), tree)
-        box:SetWidthOverride(opts.size or 30); box:SetHeightOverride(opts.size or 30)
-        local image = StaticConstructObject(I.object('/Script/UMG.Image'), tree)
-        if opts.image then image:SetBrushFromTexture(opts.image, false) end
-        box:SetContent(image)
-        widget.MyButton:SetContent(box)
-        widget:SetActiveState(opts.active == true)
-        return widget, function(on) widget:SetActiveState(on == true) end, image
-    end
     -- A row of a form: its label in a column of one width, right-aligned, then the value cell
     -- (returned; it takes the rest of the row).
     local LABEL_WIDTH = 150

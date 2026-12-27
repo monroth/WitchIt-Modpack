@@ -115,8 +115,7 @@ local clock=0
 local modes={}
 local objects={
     ['/Script/UMG.Default__WidgetBlueprintLibrary']=game.stub('/Script/UMG.WidgetBlueprintLibrary',{
-        Create=function() local h=widget('host');h.WidgetTree=game.stub('/Script/UMG.WidgetTree',{RootWidget=widget('canvas'),host=h});return h end,
-        SetInputMode_GameAndUIEx=function() modes[#modes+1]='game and ui' end}),
+        Create=function() local h=widget('host');h.WidgetTree=game.stub('/Script/UMG.WidgetTree',{RootWidget=widget('canvas'),host=h});return h end}),
     ['/Script/Engine.Default__GameplayStatics']=game.stub('/Script/Engine.GameplayStatics',{GetRealTimeSeconds=function() return clock end}),
     ['/Script/UMG.Default__WidgetLayoutLibrary']=game.stub('/Script/UMG.WidgetLayoutLibrary',{
         GetMousePositionOnViewport=function() return {X=mouse.X,Y=mouse.Y} end,
@@ -134,7 +133,8 @@ local I={object=function(path) return objects[path] or path end,state=function(w
             {SetSize=nop,SetVerticalAlignment=nop,SetHorizontalAlignment=nop,SetPadding=nop})
         return c
     end,
-    snapshot=function() return {} end,id=function(w) return w end,path=function(a,e) return a..':'..e end,resets={},hold=function(s) return s end,release=function() modes[#modes+1]='restored' end}
+    id=function(w) return w end,path=function(a,e) return a..':'..e end,resets={},
+    take=function(pc) assert(pc==player);modes[#modes+1]='taken';return {} end,release=function(_,how) assert(how=='now');modes[#modes+1]='restored' end}
 I.scroll_box=function(parent) return I.native(parent,'ScrollBox') end   -- (UIKit's: a scroll box with the game's bars)
 local buttons={}
 local U={}
@@ -176,7 +176,7 @@ C.changed(session);frame()
 local icon=buttons.Hide
 assert(icon and icon.tint.G>icon.tint.R and icon.tint.G<1,'the corner button exists where available, in the window colour')
 icon.o.on_click()
-assert(w.shown() and builds==1 and modes[1]=='game and ui' and player.bShowMouseCursor,'the corner button opens the window, with the mouse')
+assert(w.shown() and builds==1 and modes[1]=='taken','the corner button opens the window, with the mouse')
 assert(icon.tint.G>1,'the corner button is lit in the window colour while it is open')
 assert(w.slot.anchors.Minimum.X==1 and w.slot.position.X==-16,'a new window stands at the right edge')
 -- Drag: the left button pressed with the title under the mouse starts it; the window follows

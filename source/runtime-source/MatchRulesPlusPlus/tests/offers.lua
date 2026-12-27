@@ -21,7 +21,7 @@ local D={clean=function(doc) assert(type(doc)=='table','Invalid rules');return d
 local RK={load_sections=function(extras) calls[#calls+1]='load '..tostring(extras.mine) end}
 local live=true
 local M={R=R,C=C,doc=D,RK=RK,U={error_line=function(text) lines[#lines+1]=text end},
-    hooks={on=function() end,session=function() end},
+    CORE='/Game/Blueprints/Core/',hooks={on=function() end,post=function() end,session=function() end},
     stage=function(doc) calls[#calls+1]='stage';return doc.mode==MODE end,
     live=function() return live end,
     pathOf=function(v) return v end,

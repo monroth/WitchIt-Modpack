@@ -157,7 +157,7 @@ return function(M)
     -- (nil when the guest has no value of their own: the host's is painted then - live 11-22, a `false` here
     -- painted every slider of the match's view at 0 and every checkbox off)
     local function guestValue(category,id,name)
-        if M.view~='mine' or not settings.guestRules then return nil end
+        if not (M.mine() and settings.guestRules) then return nil end
         local entry=guestEntry(settings.guestRules,category,id)
         if entry then return entry.values[name] end
     end
@@ -170,6 +170,15 @@ return function(M)
         end
         entry.values[name]=value
         M.persist()
+    end
+    -- A row of a guest's own rules is compared with the host's rule, and its reset goes back to it (the game
+    -- makes the rows anew, with its own defaults, each time a page is filled).
+    local function compare(control,isBool,host)
+        if isBool then control.DefaultBoolValue=host;return end
+        local at={}
+        control.DefaultFloatValue=host
+        control:RealValueToValue(host,at)
+        control.DefaultValueIndicator:SetValue(at.Value)
     end
     for _,page in ipairs(pages) do
         local path=RULEUI..page.asset..':'..page.refresh
@@ -210,8 +219,10 @@ return function(M)
                                 local effective=M.hostView and M.hostView.document.effective
                                 value=guestValue(page.category,id,row.name)
                                 local hostRow=effective and effective[page.category..':'..group.type]
-                                if value==nil and hostRow then value=hostRow[row.name] end
-                                if value==nil then value=M.params(group)[row.name] end
+                                local host=hostRow and hostRow[row.name]
+                                if host==nil then host=M.params(group)[row.name] end
+                                if value==nil then value=host end
+                                if M.mine() then compare(control,isBool,host) end
                             else value=M.params(group)[row.name] end
                             if value~=nil then paint[#paint+1]={control=control,value=value,bool=isBool} end
                         end
@@ -231,7 +242,7 @@ return function(M)
                     end
                     if s.role=='host' and M.playing() and not s.gm.IsLiveRuleEditingAllowed then item.control:SetIsEnabled(false) end
                     -- A guest edits their own rules only: the match's are shown as they are.
-                    if C.guest(s) then item.control:SetIsEnabled(M.view=='mine') end
+                    if C.guest(s) then item.control:SetIsEnabled(M.mine()) end
                 end
         end,function() M.filling=false end) end)
     end
@@ -261,10 +272,9 @@ return function(M)
     -- A guest's reset in "My rules" takes their own rules back to the match's: a page's reset that
     -- page's group, Reset all every group (the game's pages then paint the host's rules again). In
     -- the match's view a reset changes nothing (the game's own is held back above).
-    local function mineView() return C.guest() and M.view=='mine' end
     local function dropGuest(category,id)
         local doc=settings.guestRules
-        if not (mineView() and doc) then return end
+        if not (M.mine() and doc) then return end
         for i,entry in ipairs(doc.native[category]) do if entry.id==id then table.remove(doc.native[category],i);break end end
         M.persist()
     end
@@ -279,10 +289,12 @@ return function(M)
         end
     end
     hooks.pre(M.TABS..':ResetAllToDefault',function(screen)
-        if not mineView() then return end
+        if not M.mine() then return end
         settings.guestRules=nil;M.persist()
         local shown=screen.RulesSwitcher:GetActiveWidget()
-        R.next_frame(function() if R.valid(shown) then shown:Init() end end)
+        -- (the game's own way to show a tab, whichever it is: only General's page has an Init of its own, live
+        -- 27.12 Reset all on another tab stopped this mod)
+        R.next_frame(function() if R.valid(shown) then screen:SetActiveTab(shown) end end)
     end)
     -- Live editing during a Creative playtest applies each changed value immediately.
     for _,page in ipairs(pages) do
@@ -300,7 +312,7 @@ return function(M)
                 local metadata=event=='OnCheckBoxValueChanged' and sender.BoolParameter or sender.FloatParameter
                 local row=group and group.byNativeName[R.text(metadata.Name):lower()]
                 if not row then return end
-                if guest then if M.view=='mine' then setGuestValue(page.category,id,row.name,value) end;return end
+                if guest then if M.mine() then setGuestValue(page.category,id,row.name,value) end;return end
                 if M.params(group)[row.name]==value then return end
                 M.filling=true
                 R.finally(function() widget[page.apply](widget) end,function() M.filling=false end)

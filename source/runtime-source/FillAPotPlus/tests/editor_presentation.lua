@@ -121,7 +121,7 @@ S.C.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerControl
 S.C.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
 local asked={}
 S.C.net={on_request=function() end,request=function(topic,v) asked[#asked+1]={topic=topic,value=v} end}
-R.packages=R.packages or {};R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,S.C)
+R.packages=R.packages or {};R.packages.UIKit={close_colour=function() end,over_colour=function() return false end};R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,S.C)
 -- (MapKit: the blocks' records are the test's, below)
 R.packages.MapKit={block_id=function() return '7' end,records=function() return {} end,write=function() end,on_blocks=function() end,keep=function() end,kept=function() end,module=function() end}
 S.U.parts=dofile('candidate/runtime-source/UIKit/tests/lib/actions.lua')(R)

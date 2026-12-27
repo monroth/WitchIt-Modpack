@@ -327,6 +327,7 @@ state.is_creative=true; state.is_playtest=false; gs.IsPlayTestMode=false
 -- Painting must keep the native control enabled without selecting any document.
 local SLIDER='/Game/UserInterface/UIElements/WB_SliderWithEditableLabel.WB_SliderWithEditableLabel_C'
 local control=instance({Index=1,FloatParameter={Name=FName('GlobalGravity')},DefaultFloatValue=980,enabled=true,
+    RealValueToValue=function(_,value,out) out.Value=value/2000 end,DefaultValueIndicator=game.stub('/Script/UMG.Slider',{SetValue=function(self,at) self.at=at end}),
     GetClass=function() return {GetFName=function() return FName('WB_SliderWithEditableLabel_C') end} end,
     SetRealValue=function(self,value) self.RealValue=value end,
     SetIsEnabled=function(self,value) self.enabled=value end},SLIDER)
@@ -440,6 +441,10 @@ for _,fn in ipairs(events.round_start) do fn() end
 state.role='client'
 watches['mrpp.rules'](published['mrpp.rules'])
 watches['ruleskit.rules'](published['ruleskit.rules'])
+state.role='host';published['mrpp.rules']=nil
+call(CORE..'B_GameState.B_GameState_C:InitializeGameRules',gs)
+assert(published['mrpp.rules'],'The guests get the match\'s rules as they come into force, before its first round')
+state.role='client'
 local owningReplacement=instance({CharacterMovement=instance({GravityScale=11,AirControl=.1},MOVEMENT),IsLocallyControlled=function() return true end},PAWN)
 call(PAWN .. ':InitializeRules',owningReplacement)
 assert(owningReplacement.CharacterMovement.GravityScale==22)
@@ -448,6 +453,9 @@ assert(owningReplacement.CharacterMovement.GravityScale==22)
 local rulesBefore=options.GameRules
 local guestTab=builds.rules(game.stub(USERWIDGET,{GetOwningPlayer=function()return game.stub('/Script/Engine.PlayerController',{}) end}))
 guestTab()
+control.DefaultFloatValue=980;call(refresh,page)
+assert(control.DefaultFloatValue==980,'The match\'s rules are compared with the game\'s')
+local hostGravity=control.RealValue
 combos['Show'].on_change('mine')
 local inForce=published['ruleskit.rules'].MatchRulesPlusPlus.roundDelay
 RK.set(MRPP,'roundDelay',46)
@@ -465,7 +473,11 @@ end
 assert(exportedGravity()==1234,'A guest exports the native rules they moved')
 control.RealValue=nil;call(refresh,page)
 assert(control.RealValue==1234,'The native page shows the guest\'s own value')
+assert(control.DefaultFloatValue==hostGravity and hostGravity~=980 and control.DefaultValueIndicator.at==hostGravity/2000,'... compared with the host\'s, which its reset goes back to')
 assert(options.GameRules==rulesBefore,'A guest\'s native edit changes nothing of the match')
+-- (the view is one, RulesKit's: joined again it starts with the match's on the game's rows as on the mods')
+RK.mine(false);call(refresh,page);assert(control.RealValue==hostGravity and control.enabled==false,'The match\'s view: the host\'s value, not to be changed')
+RK.mine(true);call(refresh,page);assert(control.RealValue==1234 and control.enabled,'"My rules" again: the guest\'s own')
 assert(RK.shown(MRPP,'roundDelay')==46 and RK.get(MRPP,'roundDelay')==inForce,'A guest\'s own rules stay theirs')
 -- The tiles of the rules pages light by the rules shown: a guest's own against the host's, the mods'
 -- rules on that page counted.
@@ -479,18 +491,19 @@ end
 assert(not lit(),'A skill page the guest left as the host has it is not lit')
 RK.set(MRPP,'trapDelay',1)
 assert(lit(),'A guest\'s own rule on the Trap page lights the Trap tile')
-RK.set(MRPP,'trapDelay',.25)
+RK.set(MRPP,'trapDelay',RK.get(MRPP,'trapDelay'))
 assert(not lit(),'Back as the host has it: not lit')
 -- Offering them: the host gets one offer a player, accepts, views or rejects it.
 buttons['Offer my rules to the host']()
 assert(requests.sent[1]=='mrpp.offer','The offer goes to the host')
 local offered=requests.sent[2]
 -- Reset all in "My rules" takes the guest's own rules back to the match's.
-local shownPage=game.stub(RULE_PAGES,{Init=function(self) self.inited=true end})
-call('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C:ResetAllToDefault',game.stub('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C',{RulesSwitcher=game.stub('/Script/UMG.WidgetSwitcher',{GetActiveWidget=function() return shownPage end})}),function() error('the game reset a guest\'s rules') end)
+-- (on any tab: a tile tab is a plain list with no Init of its own)
+local shownPage,shownAgain=game.stub('/Script/UMG.ScrollBox',{})
+call('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C:ResetAllToDefault',game.stub('/Game/UserInterface/Play/GameRules/WB_GameRulesTabs.WB_GameRulesTabs_C',{RulesSwitcher=game.stub('/Script/UMG.WidgetSwitcher',{GetActiveWidget=function() return shownPage end}),SetActiveTab=function(_,tab) shownAgain=tab end}),function() error('the game reset a guest\'s rules') end)
 buttons['Export rules as code']()
 assert(exportedGravity()~=1234,'Reset all drops the guest\'s native edits')
-assert(shownPage.inited,'and the page shown paints the match\'s rules again')
+assert(shownAgain==shownPage,'and the page shown paints the match\'s rules again')
 buttons['Copy the match rules to my rules']();buttons['Export rules as code']()
 assert(exportedGravity()~=1234,'Copying the match rules drops the guest\'s native edits')
 assert(api.decode(clipboard).extras.MatchRulesPlusPlus.roundDelay==inForce,'Copying returns to the rules being played')

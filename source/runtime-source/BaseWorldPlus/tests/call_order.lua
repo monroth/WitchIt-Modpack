@@ -75,7 +75,8 @@ record(json.encode(data))
 -- World edits, and Editor tweaks (the hide tool) over it.
 C.CREATIVE_PC='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativePlayerController.B_CreativePlayerController_C'
 C.CREATIVE_GS='/Game/Blueprints/Gamemodes/CreativeMode/B_CreativeGameState.B_CreativeGameState_C'
-R.packages={MapKit=K,WindowKit=U,WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,C)}
+R.packages={MapKit=K,WindowKit=U,UIKit={close_colour=function() end,over_colour=function() return false end}}
+R.packages.WorldKit=dofile('candidate/runtime-source/WorldKit/package.lua')(R,C)
 dofile('candidate/runtime-source/Core/tests/lib/effects.lua')(R,C)
 U.parts=dofile('candidate/runtime-source/UIKit/tests/lib/actions.lua')(R)
 R.packages.MapMarkers=dofile('candidate/runtime-source/MapMarkers/package.lua')(R,C,U)

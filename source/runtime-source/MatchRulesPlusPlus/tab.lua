@@ -6,17 +6,16 @@ return function(M)
     local settings=M.settings
     -- settings.guestRules: a guest's own rules of the game (their mods' rules are RulesKit's in
     -- "My rules"). They reach the match only when the host accepts them.
-    M.view=M.view or 'match'
     local function guest() return C.guest() end
-    local function setView(which)
-        M.view=which
-        RK.mine(guest() and which=='mine')
-    end
-    setView(M.view)
+    -- The view shown is RulesKit's (each session starts with the match's): kept here too, the game's rows
+    -- showed a guest's own rules and the mods' rows the match's after they joined again (live 27.12).
+    function M.mine() return guest() and RK.mine() end
+    local function setView(which) RK.mine(guest() and which=='mine') end
+    local function shownView() return M.mine() and 'mine' or 'match' end
     -- The rules shown, every mod's included: a guest's view, or the host's own.
     local function rules()
         local doc
-        if guest() then doc=D.clone(M.view=='mine' and settings.guestRules or M.capture())
+        if guest() then doc=D.clone(M.mine() and settings.guestRules or M.capture())
         else doc=D.clean(M.capture(true)) end
         doc=doc or D.clean(M.capture())
         doc.extras=RK.sections()
@@ -34,7 +33,7 @@ return function(M)
         local controls={}
         -- A guest's view: the match's rules or their own.
         local view,paintView=U.combo(parent,{label='Show',options={{label='Match rules',value='match'},{label='My rules',value='mine'}},
-            value=M.view,on_change=function(value) setView(value);refresh() end})
+            value=shownView(),on_change=function(value) setView(value);refresh() end})
         controls[#controls+1]=view
         controls[#controls+1]=U.button(parent,{label='Export rules as code',on_click=function()
             R.log(M.PKG,'Exporting the rules as a code');R.native.clipboard_set(D.encode(rules()));status('Rules code copied.')
@@ -98,7 +97,7 @@ return function(M)
         refresh=function()
             local g=guest()
             for _,widget in ipairs({view,copy,offer}) do widget:SetVisibility(g and 0 or 1) end
-            paintView(M.view)
+            paintView(shownView())
             showOffers()
         end
         M.refreshTab=refresh
